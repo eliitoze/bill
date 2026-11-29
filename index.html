@@ -7105,7 +7105,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v74';
+const APP_VERSION = 'v75';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
@@ -10011,27 +10011,32 @@ async function drFullReport(){
         if(seen[inv.id]) return;
         seen[inv.id] = 1;
         const bn = (id === b1Id) ? drB1NameFor(k) : drB2NameFor(k);
-        rows.push({inv, k, bn});
+        rows.push({inv, k, bn, isB1: (id === b1Id)});
       });
     });
     rows.sort((a,b)=> b.k.localeCompare(a.k) || ((b.inv.id||0) - (a.inv.id||0)));
 
     let n=0, rev=0, pr=0, en=0, erev=0, epr=0;    const byBranch = {};
-    rows.forEach(({inv, bn})=>{
+    const gE = {n:0,t:0,p:0}, gN = {n:0,t:0,p:0};   // gE = Eliitoze (branch 1), gN = North Star
+    rows.forEach(({inv, bn, isB1})=>{
       const t = parseFloat(inv.total||0), p = parseFloat(inv.profit||0);
       n++; rev+=t; pr+=p;
       if(inv.exclude_from_register){ en++; erev+=t; epr+=p; }
       const g = byBranch[bn] || (byBranch[bn] = {n:0,t:0,p:0});
       g.n++; g.t+=t; g.p+=p;
+      const gb = isB1 ? gE : gN;
+      gb.n++; gb.t+=t; gb.p+=p;
     });
     const margin = rev>0 ? ((pr/rev)*100).toFixed(1) : '0.0';
     const multiDay = from !== to;
     const card = (cls, lbl, val, sub) => `<div class="stat-card ${cls}"><div class="stat-label">${lbl}</div><div class="stat-value">${val}</div>${sub?`<div class="stat-sub">${sub}</div>`:''}</div>`;
+    const nmE = drB1NameFor(to), nmN = drB2NameFor(to);
+    const two = (a, b) => `${drEsc(nmN)}: ${a}<br>${drEsc(nmE)}: ${b}`;
     const stats = `<div class="stats-grid" style="margin-bottom:10px">`
-      + card('blue','Total Sales', n, 'bills')
-      + card('green','Total Revenue', drFmt(rev), '')
-      + card('yellow','Profit', drFmt(pr), margin+'% margin')
+      + card('green','Total Revenue', drFmt(rev), two(drFmt(gN.t), drFmt(gE.t)))
+      + card('yellow','Total Profit', drFmt(pr), two(drFmt(gN.p), drFmt(gE.p)))
       + card('red','🚫 Excluded', en, drFmt(erev)+' · profit '+drFmt(epr))
+      + card('blue','Bill Count', n, two(gN.n, gE.n))
       + `</div>`;
     const brHtml = Object.keys(byBranch).map(nm=>{
       const g = byBranch[nm];
