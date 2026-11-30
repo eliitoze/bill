@@ -3893,6 +3893,8 @@ function loadBillToNewBill(inv){
       category: item.category||'ALL',
       itemName: item.name||item.itemName||'',
       pid: item.pid||null,
+      cost: parseFloat(item.cost)||0,
+      _linkName: item.name||item.itemName||'',
       mrp: item.mrp||item.price||'',
       qty: String(item.qty||1),
       unit: item.unit||'NONE',
@@ -7105,7 +7107,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v76';
+const APP_VERSION = 'v77';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
@@ -7661,10 +7663,12 @@ function vbAutoCost(name){ return vbSilverCost(name) || vbCodeCost(name); }
 async function vbAutoSaveNewItems(rows){
   const made = {};
   for(const r of rows){
-    if(r.pid) continue;
     const nm = String(r.itemName||'').trim();
     if(!nm) continue;
     const key = nm.toLowerCase();
+    // Edit mode: item nu naam badlyu hoy to juno pid/cost chhodi do — navo item shodhi/banavi ne link karo
+    if(r.pid && r._linkName!==undefined && String(r._linkName).trim().toLowerCase()!==key){ r.pid=null; r.cost=0; }
+    if(r.pid) continue;
     let prod = made[key] || S.products.find(p=>(p.name||'').trim().toLowerCase()===key && (p.branch_id||1)===(S.activeBranchId||1));
     if(!prod){
       const newProd = {
@@ -7683,7 +7687,8 @@ async function vbAutoSaveNewItems(rows){
       made[key] = prod;
     }
     r.pid = prod.id;
-    if(!parseFloat(r.cost)) r.cost = parseFloat(prod.cost)||0;
+    if(!parseFloat(r.cost)) r.cost = parseFloat(prod.cost)||vbAutoCost(nm);
+    r._linkName = nm;
   }
   if(Object.keys(made).length){
     if(typeof populateSels==='function') populateSels();
@@ -7860,7 +7865,7 @@ async function vbConfirmNewProduct(){
 function vbSelectItem(rowId, pid, name, price, cost){
   const r = VB.rows.find(r=>r.id===rowId);
   if(!r) return;
-  r.pid = pid; r.itemName = name;
+  r.pid = pid; r.itemName = name; r._linkName = name;
   r.price = price; r.mrp = price;
   r.amount = price * (parseFloat(r.qty)||1);
   r.cost = cost;
