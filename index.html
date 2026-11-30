@@ -7105,7 +7105,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v75';
+const APP_VERSION = 'v76';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
@@ -7646,25 +7646,62 @@ function vbSilverCost(name){
   }
   return 0;
 }
+// Code rule (non-silver): K118090R750 -> digits 118090 -> first digit & last 2 digits silent -> cost 180
+function vbCodeCost(name){
+  if(typeof drIsSilverName==='function' && drIsSilverName(name)) return 0;
+  const toks = String(name||'').replace(/[()]/g,' ').trim().split(/\s+/);
+  for(const code of toks){
+    const m = code.match(/^[A-Za-z]+(\d{4,})R(\d+(?:\.\d+)?)$/i);
+    if(m){ const c = parseInt(m[1].slice(1,-2),10); if(c>0) return c; }
+  }
+  return 0;
+}
+function vbAutoCost(name){ return vbSilverCost(name) || vbCodeCost(name); }
+// Bill save time par: je rows ma pid nathi tena mate product auto-save (popup vagar)
+async function vbAutoSaveNewItems(rows){
+  const made = {};
+  for(const r of rows){
+    if(r.pid) continue;
+    const nm = String(r.itemName||'').trim();
+    if(!nm) continue;
+    const key = nm.toLowerCase();
+    let prod = made[key] || S.products.find(p=>(p.name||'').trim().toLowerCase()===key && (p.branch_id||1)===(S.activeBranchId||1));
+    if(!prod){
+      const newProd = {
+        name: nm, sku:'', price: parseFloat(r.price)||0,
+        cost: parseFloat(r.cost)||vbAutoCost(nm),
+        stock: Math.max(1, Math.round(parseFloat(r.qty)||1)),
+        min_stock: 5,
+        category: (r.category && r.category!=='ALL') ? r.category : 'General',
+        branch_id: S.activeBranchId||1
+      };
+      try{
+        const saved = await api('products','POST', newProd);
+        prod = (saved&&saved[0]) ? saved[0] : {id:Date.now(),...newProd};
+      }catch(e){ prod = {id:Date.now(),...newProd}; }
+      S.products.push(prod);
+      made[key] = prod;
+    }
+    r.pid = prod.id;
+    if(!parseFloat(r.cost)) r.cost = parseFloat(prod.cost)||0;
+  }
+  if(Object.keys(made).length){
+    if(typeof populateSels==='function') populateSels();
+    if(typeof renderProds==='function') renderProds();
+    saveOffline();
+    toast('✨ '+Object.keys(made).length+' new item product list ma add thaya','success');
+  }
+}
 async function vbAddCustomItemMobile(name){
   if(!name || !name.trim()) return;
   let rowId = vbPickerRowId;
   if(!rowId){ vbAddRow(); rowId = VB.rows[VB.rows.length-1].id; }
   const r = VB.rows.find(r=>r.id===rowId);
-  // Auto-save as new product (stock=1, cost=0)
-  const newProd = { name:name.trim(), sku:'', price:0, cost:vbSilverCost(name), stock:1, min_stock:5, category:'General', branch_id:S.activeBranchId||1 };
-  let savedId = null;
-  try{
-    const saved = await api('products','POST', newProd);
-    const sp = (saved&&saved[0]) ? saved[0] : {id:Date.now(),...newProd};
-    S.products.push(sp); savedId=sp.id;
-    if(typeof populateSels==='function') populateSels();
-  } catch(e){ const sp={id:Date.now(),...newProd}; S.products.push(sp); savedId=sp.id; }
-  if(r){ r.itemName=name.trim(); r.pid=savedId; r.cost=newProd.cost; }
-  saveOffline();
+  // Product bill save par j banshe (vbSave -> vbAutoSaveNewItems); ahiya fakt row ma naam + cost
+  if(r){ r.itemName=name.trim(); r.pid=null; r.cost=vbAutoCost(name); }
   vbRender();
   vbCloseItemPicker();
-  toast('✨ "'+name.trim()+'" product list ma save thayu!','success');
+  toast('✨ "'+name.trim()+'" — bill save thata product ma add thashe','success');
   setTimeout(()=>{ const el=document.getElementById('vbm-price-'+rowId); if(el){ el.focus(); } }, 150);
 }
 
@@ -7716,13 +7753,8 @@ function vbShowItemDrop(id, items, drop){
   const r = VB.rows.find(r=>r.id===id);
   const query = (r ? (r.itemName||'') : '').trim();
   let html = '';
-  if(query){
-    const safeQ = query.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-    html += `<div class="vb-item-drop-item" style="border-left:3px solid var(--accent);background:rgba(110,231,183,0.07)"
-      onmousedown="vbSaveAsNewProduct(${id},'${safeQ}')">
-      <span style="color:var(--accent);font-weight:600">✨ "${query}" — New Product trike save karo</span>
-      <span style="color:var(--muted);font-size:10px">MRP · stock · category nakhi ne save karo</span>
-    </div>`;
+  if(query && !S.products.some(p=>(p.name||'').trim().toLowerCase()===query.toLowerCase())){
+    html += `<div style="padding:8px 10px;border-left:3px solid var(--accent);background:rgba(110,231,183,0.07);color:var(--accent);font-size:12px;font-weight:600">✨ Navo item — bill save karta j product ma auto add thashe</div>`;
   }
   if(!items.length){
     html += '<div style="padding:8px 10px;color:var(--muted);font-size:12px">Koi match nathi</div>';
@@ -8072,6 +8104,7 @@ async function vbSave(){
   const billNum = window._manualBillNum || autoBillNum;
   window._manualBillNum = null; // reset after use
 
+  await vbAutoSaveNewItems(validRows);
   const items = validRows.map(r=>({
     pid: r.pid, name: r.itemName, qty: parseFloat(r.qty)||1,
     price: parseFloat(r.price)||0, cost: r.cost||0,
