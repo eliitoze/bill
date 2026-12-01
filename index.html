@@ -4515,7 +4515,7 @@ function generateInvoiceURL(invData){
 // ===== RESOLVE BILL DATA from invoiceId or current bill =====
 function resolveBillData(invoiceId){
   if(invoiceId !== null){
-    const inv = S.invoices.find(x=>x.id===invoiceId);
+    const inv = findInvAny(invoiceId);
     if(!inv) return null;
     const c = inv.customer_id ? S.customers.find(x=>x.id===inv.customer_id) : null;
     return {
@@ -4558,7 +4558,7 @@ async function shareImageWA(invoiceId){
   const bd = resolveBillData(invoiceId);
   if(!bd){ toast('Add items first!','error'); return; }
   const {items,t,customer,custPhone,billNum,dateStr,payment,note} = bd;
-  const inv = invoiceId ? S.invoices.find(x=>x.id===invoiceId) : null;
+  const inv = invoiceId ? findInvAny(invoiceId) : null;
   const tok = inv ? (inv.public_token||'') : '';
   const msg = buildVyaparMsg(items, t, customer, custPhone, billNum, dateStr, payment, note, tok);
   sendToWA(custPhone, msg);
@@ -4776,7 +4776,7 @@ function exportBillPDF(invoiceId){
 
   let inv;
   if(invoiceId !== null){
-    inv = S.invoices.find(x=>x.id===invoiceId);
+    inv = findInvAny(invoiceId);
   } else {
     const t = bd.t;
     inv = {
@@ -5665,7 +5665,7 @@ async function delCust(id){
 // ===== INVOICES =====
 async function deleteInvoice(id){
   if(!confirm('Aa bill delete karvu chhe?')) return;
-  const inv = S.invoices.find(i=>i.id===id);
+  const inv = findInvAny(id);
   try {
     await api('invoices/'+id,'DELETE');
 
@@ -5832,10 +5832,10 @@ function toggleInvActionMenu(event, invId){
     menu.onclick = (e)=>{ if(e.target===menu) closeInvActionMenu(); };
     document.body.appendChild(menu);
   }
-  const inv = S.invoices.find(x=>x.id===invId);
+  const inv = findInvAny(invId);
   if(!inv) return;
   menu.innerHTML = `<div style="position:absolute;background:var(--s1);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,0.5);width:210px;overflow:hidden" id="invActionMenuBox">
-    <button onclick="closeInvActionMenu();thermalPrint(S.invoices.find(x=>x.id===${invId}))" style="width:100%;text-align:left;padding:12px 14px;background:none;border:none;color:var(--text);font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--border)">🖨 Print</button>
+    <button onclick="closeInvActionMenu();thermalPrint(findInvAny(${invId}))" style="width:100%;text-align:left;padding:12px 14px;background:none;border:none;color:var(--text);font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--border)">🖨 Print</button>
     <button onclick="closeInvActionMenu();shareImageWA(${invId})" style="width:100%;text-align:left;padding:12px 14px;background:none;border:none;color:#25D366;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--border)">💬 WhatsApp Share</button>
     <button onclick="closeInvActionMenu();openFullInvoice(${invId})" style="width:100%;text-align:left;padding:12px 14px;background:none;border:none;color:var(--blue);font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--border)">🔗 Open Full Invoice</button>
     <button onclick="closeInvActionMenu();toggleExcludeRegister(${invId})" style="width:100%;text-align:left;padding:12px 14px;background:none;border:none;color:${inv.exclude_from_register?'var(--accent)':'#f87171'};font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--border)">${inv.exclude_from_register?'✅ Register ma Include karo':'🚫 Register thi Exclude karo'}</button>
@@ -5861,7 +5861,7 @@ function closeInvActionMenu(){
 }
 
 function openBillDetail(id){
-  const inv = S.invoices.find(x=>x.id===id);
+  const inv = findInvAny(id);
   if(!inv) return;
   window._currentDetailInv = inv;
   const s = S.settings;
@@ -5932,7 +5932,7 @@ function openBillDetail(id){
 }
 
 function resendWA(id){
-  const inv=S.invoices.find(x=>x.id===id); if(!inv) return;
+  const inv=findInvAny(id); if(!inv) return;
   const cust=inv.customer_id?S.customers.find(c=>c.id===inv.customer_id):null;
   const t={sub:inv.subtotal,disc:inv.discount_pct,discAmt:inv.discount,gst:inv.gst,grand:inv.total,gstRate:inv.gst_rate||18};
   const msg = buildVyaparMsg(
@@ -6853,6 +6853,10 @@ let _rptLoading = false;
 function rptInvoices(){
   return S.reportInvoices || S.invoices;
 }
+// v80: bill 200 ni bahar hoy to pan shodhva (S.invoices pachhi S.reportInvoices)
+function findInvAny(id){
+  return S.invoices.find(x=>x.id===id) || (S.reportInvoices||[]).find(x=>x.id===id) || null;
+}
 
 async function ensureReportData(force){
   if(_rptLoading) return;
@@ -7107,7 +7111,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v79';
+const APP_VERSION = 'v80';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
@@ -9979,7 +9983,7 @@ async function drExpensePDF(){
   setTimeout(()=>{ win.print(); }, 500);
 }
 async function toggleExcludeRegister(invId){
-  const inv = S.invoices.find(x=>x.id===invId);
+  const inv = findInvAny(invId);
   if(!inv) return;
   const newVal = !inv.exclude_from_register;
   try{
