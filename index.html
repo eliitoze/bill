@@ -1113,8 +1113,8 @@ input:checked + .vb-slider:before { transform: translateX(16px); }
     <div class="page active" id="page-dashboard">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <span style="font-size:13px;color:var(--muted);font-weight:600">Today's Overview</span>
-        <button onclick="toggleDashPrivacy()" id="dashPrivacyBtn" style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;color:var(--muted);font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;display:flex;align-items:center;gap:5px">
-          👁 Hide
+        <button onclick="toggleDashPrivacy()" id="dashPrivacyBtn" style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;color:var(--accent);font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;display:flex;align-items:center;gap:5px">
+          🙈 Show
         </button>
       </div>
       <div class="stats-grid">
@@ -5945,7 +5945,7 @@ function resendWA(id){
 }
 
 // ===== DASHBOARD =====
-window._dashPrivacy = false;
+window._dashPrivacy = true;
 
 function toggleDashPrivacy(){
   window._dashPrivacy = !window._dashPrivacy;
@@ -7107,7 +7107,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v77';
+const APP_VERSION = 'v78';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
