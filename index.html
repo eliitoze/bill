@@ -3232,6 +3232,12 @@ function mobNavReport(el){
 
 function showPage(page, el){
   if(page !== 'daily') window._drOpen = false;
+  // v81: History bahar jatan search clear (Edit round-trip ma nahi)
+  if(page !== 'invoices' && !window._vbBackToHist && !window._vbGoHistAfterSave){
+    const _is = document.getElementById('invSearch'); if(_is) _is.value = '';
+  }
+  // v81: edit-return flags fakt billing page par j valid
+  if(page !== 'billing'){ window._vbBackToHist = false; }
   // PIN modal khulu hoy to bija menu par jatan j band karo
   const _pinM = document.getElementById('pinModal');
   if(_pinM && _pinM.classList.contains('open')){ _pinM.classList.remove('open'); pinEntry=''; }
@@ -3825,9 +3831,19 @@ function clearBill(){
 }
 
 // Bill History → New Bill ma load karva mate
+// v81: History ma pacha javu
+function goBackToHistory(){
+  window._vbBackToHist = false;
+  const nav = document.querySelector('.nav-item.nav-invoices');
+  showPage('invoices', nav);
+  const mob = document.getElementById('mbn-invoices');
+  if(mob) mobNav('invoices', mob);
+  renderInvs();
+}
 function toggleBillEdit(){
   const inv = window._currentDetailInv;
   if(!inv) return;
+  window._vbBackToHist = true;   // v81: History thi aavyo, pacha tya j javu
   loadBillToNewBill(inv);
 }
 
@@ -3969,6 +3985,7 @@ function cancelVbEdit(){
   vbCalc();
   vbmGoStep(1, true);
   toast('Edit cancelled','success');
+  if(window._vbBackToHist){ goBackToHistory(); }
 }
 
 function cancelEdit(){
@@ -7111,7 +7128,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v80';
+const APP_VERSION = 'v81';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
@@ -8191,6 +8208,7 @@ async function vbSave(){
       setSyncStatus('online');
       saveOffline(); updateDash(); renderInvs(); renderCusts(); renderProds();
       // Banner hide + reset edit state
+      if(window._vbBackToHist){ window._vbGoHistAfterSave = true; window._vbBackToHist = false; }  // v81
       S.editingInvoiceId=null; S.editingInvoiceBillNo=null; window._vbEditOrigInv=null;
       const banner=document.getElementById('vbEditBanner'); if(banner) banner.style.display='none';
       vbClear(); vbUpdateInvInfo();
@@ -8313,6 +8331,7 @@ function showAfterSaveOptions(inv, billNum){
 
 function closeAfterSave(){
   document.getElementById('afterSaveModal').classList.remove('open');
+  if(window._vbGoHistAfterSave){ window._vbGoHistAfterSave = false; goBackToHistory(); }  // v81
 }
 
 function afterSavePrint(){
