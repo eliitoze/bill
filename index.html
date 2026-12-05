@@ -2335,6 +2335,22 @@ function liveConnect(bid){
   }catch(e){ console.warn('live connect failed:', e.message); }
 }
 
+// v82: Egress bachat helpers (sync fakt AAJ na bills; loadAll/Dashboard fakt CHALU MAHINA na bills)
+function _monthStartStr(){
+  const d = new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';
+}
+// list ma thi [fromYmd..toYmd] (bill_date_parsed) na bills kadhi, tena badle fresh mukvo. Biji tarikh na bills (ane offline pending bills) ne haath nathi lagadto.
+function _mergeRange(list, fresh, fromYmd, toYmd, bid){
+  const ids = new Set(fresh.map(i=>i.id));
+  const keep = (list||[]).filter(i=>{
+    if(ids.has(i.id)) return false;
+    const sameBranch = !i.branch_id || parseInt(i.branch_id)===parseInt(bid);
+    const d = String(i.bill_date_parsed||'');
+    return !(sameBranch && d && d>=fromYmd && d<=toYmd);
+  });
+  return fresh.concat(keep);
+}
 function subscribeInvoiceRealtime(){
   if(_invoicePollTimer){ clearInterval(_invoicePollTimer); _invoicePollTimer = null; }
   liveClose();
@@ -2342,13 +2358,20 @@ function subscribeInvoiceRealtime(){
   const poll = async ()=>{
     if(document.hidden || !_workerToken) return;
     try{
-      const fresh = await api('invoices?order=created_at.desc&limit=200&branch_id=eq.'+bid);
+      const day = todayStr();
+      // 1) Halku check: fakt AAJ na bills na nana columns (puru bill nahi)
+      const lite = await api('invoices?select=id,total,subtotal,discount,profit,status,payment_mode,customer_name,balance_amount,exclude_from_register&order=created_at.desc&branch_id=eq.'+bid+'&bill_date_parsed=eq.'+day);
+      if(!Array.isArray(lite) || (S.activeBranchId||1) !== bid) return;
+      const sig = x => [x.id, x.total, x.subtotal, x.discount, x.profit, x.status, x.payment_mode, x.customer_name, x.balance_amount, x.exclude_from_register].map(v=>v==null?'':String(v)).join('|');
+      const local = S.invoices.filter(i=> String(i.bill_date_parsed||'')===day && (!i.branch_id || parseInt(i.branch_id)===bid) && !i.exclude_from_register && !/^advance/.test(i.status||''));
+      if(local.map(sig).sort().join(',') === lite.map(sig).sort().join(',')) return;
+      // 2) Kai badlayu hoy to j fakt AAJ na puru bills mangavo
+      const fresh = await api('invoices?order=created_at.desc&branch_id=eq.'+bid+'&bill_date_parsed=eq.'+day);
       if(!Array.isArray(fresh) || (S.activeBranchId||1) !== bid) return;
-      const sig = x => [x.id, x.updated_at||'', x.total||'', x.payment_status||'', x.paid||'', x.exclude_from_register||''].join('|');
-      if(S.invoices.map(sig).join(',') === fresh.map(sig).join(',')) return;
       const oldIds = new Set(S.invoices.map(i=>i.id));
       const newOnes = fresh.filter(i=>!oldIds.has(i.id));
-      S.invoices = fresh;
+      S.invoices = _mergeRange(S.invoices, fresh, day, day, bid);
+      if(S.reportInvoices) S.reportInvoices = _mergeRange(S.reportInvoices, fresh, day, day, bid);
       if(newOnes.length) toast('🔄 Navu Bill #'+billLbl(newOnes[0])+' sync thayu','success');
       saveOffline();
       renderAll();
@@ -3073,7 +3096,7 @@ async function loadAll(){
   const [prods, custs, invs] = await Promise.all([
     api('products?order=name&branch_id=eq.'+bid),
     api('customers?order=name'),
-    api('invoices?order=created_at.desc&limit=200&branch_id=eq.'+bid),
+    api('invoices?order=created_at.desc&branch_id=eq.'+bid+'&bill_date_parsed=gte.'+_monthStartStr()),
   ]);
   // Settings — Worker thi (JWT)
   let sets = [];
@@ -5989,14 +6012,14 @@ async function refreshDashInvoices(){
     const bid = S.activeBranchId || 1;
     const ctrl = new AbortController();
     const timeoutId = setTimeout(()=>ctrl.abort(), 6000);
-    const fresh = await api('invoices?order=created_at.desc&branch_id=eq.'+bid+'&limit=200', 'GET', null, {}, ctrl.signal);
+    const fresh = await api('invoices?order=created_at.desc&branch_id=eq.'+bid+'&bill_date_parsed=gte.'+_monthStartStr(), 'GET', null, {}, ctrl.signal);
     clearTimeout(timeoutId);
     if(Array.isArray(fresh)){
       S.invoices = fresh;
       if(S.reportInvoices){
-        // Jo Reports/History pehla thi loaded hoy, tene pan taju rakho -
-        // nahi to History no total have pan juno j dekhaay.
-        ensureReportData(true).then(()=>{ if(document.getElementById('page-invoices')?.classList.contains('active')) renderInvs(); }).catch(()=>{});
+        // v82: 10,000 bills fari na mangavo — fakt chalu mahina na bills reportInvoices ma merge karo
+        S.reportInvoices = _mergeRange(S.reportInvoices, fresh, _monthStartStr(), '9999-12-31', bid);
+        if(document.getElementById('page-invoices')?.classList.contains('active')) renderInvs();
       }
       saveOffline();
     }
@@ -7128,7 +7151,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v81';
+const APP_VERSION = 'v82';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
