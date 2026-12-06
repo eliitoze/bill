@@ -2613,7 +2613,7 @@ function switchActiveBranch(id, name){
   if(overlay) overlay.style.display='flex';
   toast('🔄 "'+name+'" branch — data load thay chhe...','success');
   // Reports cache invalidate — juni branch nu cached data navi branch ma na dekhay
-  S.reportInvoices = null;
+  S.reportInvoices = null; S._cov = null;
   loadAll().then(()=>{
     renderAll();
     subscribeInvoiceRealtime();
@@ -5119,7 +5119,7 @@ function renderItemBillHistory(id){
   panel.innerHTML = '<div style="text-align:center;color:var(--muted);padding:30px;font-size:12px">⏳ Loading...</div>';
 
   // Pura itihas (Reports jem) - fakt chhella 200 nahi
-  ensureReportData().then(()=>{
+  ensureAllSafe().then(()=>{   // v83: item no pura itihas = badha bills (explicit click)
     const all = rptInvoices();
     let totalQty = 0, totalAmt = 0;
     const rows = [];
@@ -5611,8 +5611,10 @@ function openCustomerBills(custId){
   document.getElementById('custBillsBody').innerHTML = '<div style="text-align:center;color:var(--muted);padding:30px;font-size:12px">⏳ Loading...</div>';
   document.getElementById('custBillsModal').style.display='flex';
 
-  ensureReportData().then(()=>{
-    const bills = rptInvoices().filter(inv=>inv.customer_id===custId)
+  // v83: fakt aa customer na bills server thi (nana ane sacha) — badha 10,000 nahi
+  api('invoices?order=id.desc&customer_id=eq.'+custId+'&limit=2000').catch(()=>null).then(rows=>{
+    if(Array.isArray(rows)) _addRowsToReport(rows);
+    const bills = (Array.isArray(rows) ? rows : rptInvoices().filter(inv=>inv.customer_id===custId))
       .sort((a,b)=>(b.id||0)-(a.id||0));
     const totalAmt = bills.reduce((s,i)=>s+parseFloat(i.total||0),0);
     document.getElementById('custBillsSummary').innerHTML = `
@@ -5799,6 +5801,15 @@ function renderInvs(){
   const fromVal = document.getElementById('invFrom')?.value||'';
   const toVal   = document.getElementById('invTo')?.value||'';
 
+  // v83: tarikh filter hoy to fakt te tarikho na bills on-demand load (search hoy to loaded bills ma j)
+  if(!q && (fromVal||toVal)){
+    const _f = fromVal || _RNG_ALL_FROM, _t = toVal || _RNG_ALL_TO;
+    if(!rangeLoaded(_f,_t)){
+      tbody.innerHTML = '<tr><td colspan="6" class="empty">⏳ Bills load thai rahya chhe...</td></tr>';
+      if(_loadThenRender(_f,_t,renderInvs)) return;
+    }
+  }
+
   let filtered = rptInvoices();
 
   // Date filter — string compare to avoid UTC timezone issue
@@ -5836,8 +5847,9 @@ function renderInvs(){
   if(countEl){
     const fromVal2 = document.getElementById('invFrom')?.value||'';
     const toVal2   = document.getElementById('invTo')?.value||'';
-    let rangeLabel = q ? (' · "'+q+'" · All dates') : (fromVal2&&toVal2&&fromVal2===toVal2 ? ' · Today' : (fromVal2||toVal2 ? ' · Filtered' : ''));
-    countEl.innerHTML = '<span style="color:var(--muted)">'+filtered.length+' bills'+rangeLabel+'</span>  |  <span style="color:var(--accent);font-weight:700">Total: ₹'+totalSale.toFixed(0)+'</span>';
+    let rangeLabel = q ? (' · "'+q+'" · '+(_allLoaded()?'All dates':'Loaded bills')) : (fromVal2&&toVal2&&fromVal2===toVal2 ? ' · Today' : (fromVal2||toVal2 ? ' · Filtered' : ''));
+    countEl.innerHTML = '<span style="color:var(--muted)">'+filtered.length+' bills'+rangeLabel+'</span>  |  <span style="color:var(--accent);font-weight:700">Total: ₹'+totalSale.toFixed(0)+'</span>'
+      + ((q && !_allLoaded()) ? ' <button class="btn btn-ghost btn-sm" onclick="invSearchAll()">🔎 Badha juna bills ma shodho</button>' : '');
   }
 
   if(!filtered.length){
@@ -5856,6 +5868,12 @@ function renderInvs(){
         <button class="btn btn-ghost btn-sm" onclick="toggleInvActionMenu(event, ${inv.id})" style="padding:6px 12px;font-size:16px">⋮</button>
       </td>
     </tr>`).join('');
+}
+
+// v83: search ne badha bills par chalavo (ek vaar juna bills load kari)
+function invSearchAll(){
+  toast('⏳ Badha bills load thai rahya chhe...','success');
+  ensureAllSafe().then(()=>renderInvs());
 }
 
 // ===== BILL HISTORY: per-row action dropdown (kebab menu) =====
@@ -6313,7 +6331,7 @@ function switchRTab(tab){
     btn.style.color      = t===tab ? '#0a0a0f'       : 'var(--muted)';
   });
   if(tab==='daily')    { renderDailyReport(); renderDatewiseSummary(); }
-  if(tab==='summary')  renderSummaryReport();
+  if(tab==='summary')  { toast('⏳ Summary mate badha bills load thai rahya chhe...','success'); ensureAllSafe().then(()=>renderSummaryReport()); }   // v83: Summary = badha bills
   if(tab==='products') renderProductsReport();
   if(tab==='silver')   swInit();
 }
@@ -6400,6 +6418,7 @@ function renderDailyReport(){
     if(!fromEl.value) fromEl.value = t;
     if(!toEl.value)   toEl.value   = t;
   }
+  if(!rangeLoaded(fromEl.value, toEl.value) && _loadThenRender(fromEl.value, toEl.value, renderDailyReport)) return;   // v83: jaruri tarikho on-demand
   const fromDate = normDate(fromEl.value);
   const toDate   = normDate(toEl.value);
 
@@ -6543,6 +6562,8 @@ let _chartWeekTrend = null, _chartPaymentSplit = null;
 
 function renderDailyCharts(){
   if(typeof Chart==='undefined') return;   // CDN load na thayu hoy (offline)
+  { const _w0=new Date(); _w0.setDate(_w0.getDate()-6);   // v83: chhella 7 divas na bills
+    if(!rangeLoaded(_ymd(_w0), todayStr()) && _loadThenRender(_ymd(_w0), todayStr(), renderDailyCharts)) return; }
 
   // ---- Last 7 days trend (date-filter thi independent - "aa week kevu jai rahyu chhe") ----
   const days = [];
@@ -6660,6 +6681,7 @@ async function saveMissingCost(pid, name, costVal){
     toast('✨ "'+name+'" new product trike add thayu!','success');
   }
 
+  await ensureAllSafe();   // v83: cost badha juna bills ma lagavva badha bills load karo (explicit action)
   // 2. Update cost in invoices + recalculate profit
   const nameLowFinal = name.trim().toLowerCase();
   const pidFinal = pid ? parseInt(pid) : null;
@@ -6822,6 +6844,10 @@ function setSummaryThisMonth(){
 
 function renderDatewiseSummary(){
   const val = document.getElementById('summaryMonth').value;
+  // v83: pasand karela mahina na bills on-demand load; mahino khali = badha mahina (badha bills)
+  { let _f=_RNG_ALL_FROM, _t=_RNG_ALL_TO;
+    if(val){ const [_y,_m]=val.split('-'); _f=_y+'-'+_m+'-01'; _t=_y+'-'+_m+'-31'; }
+    if(!rangeLoaded(_f,_t) && _loadThenRender(_f,_t,renderDatewiseSummary)) return; }
   const tbl = document.getElementById('datewise-tbl');
   const totEl = document.getElementById('datewise-total');
 
@@ -6898,33 +6924,92 @@ function findInvAny(id){
   return S.invoices.find(x=>x.id===id) || (S.reportInvoices||[]).find(x=>x.id===id) || null;
 }
 
-async function ensureReportData(force){
-  if(_rptLoading) return;
-  if(S.reportInvoices && !force) return;   // already loaded aa session ma
-  _rptLoading = true;
-  const el = document.getElementById('rptLoadNote');
-  if(el){ el.style.display='block'; el.textContent='⏳ Juna bills load thai rahya chhe...'; }
-  try{
-    const bid = S.activeBranchId || 1;
-    // Dhimu internet hoy to pan aa call kayamna atki na rahe - 12 second ma
-    // fail thai jay (2.5 MB jetlu data hoy chhe, etle thodo vadhare time aapyo chhe).
-    // Nahi to History/Reports/Products/Customers page "load thai rahyu chhe" j
-    // dekhadta rahe jo net dhimu/kharab hoy to.
-    const ctrl = new AbortController();
-    const timeoutId = setTimeout(()=>ctrl.abort(), 12000);
-    const all = await api('invoices?order=created_at.desc&branch_id=eq.'+bid+'&limit=10000', 'GET', null, {}, ctrl.signal);
-    clearTimeout(timeoutId);
-    if(Array.isArray(all) && all.length){
-      S.reportInvoices = all;
-      if(el){ el.style.display='none'; }
-    } else {
-      if(el){ el.style.display='none'; }
+// ===== v83: Reports data ON-DEMAND (tarikh mujab) — badha 10,000 bills ek saathe nahi =====
+// S.reportInvoices = hal sudhi load thayela bills. S._cov = kai tarikho (YYYY-MM-DD) load thai chhe.
+// Default: fakt chalu mahino (S.invoices). Biji tarikh joiye tyare j fakt te tarikho na bills server thi aave.
+const _RNG_ALL_FROM = '2000-01-01', _RNG_ALL_TO = '9999-12-31';
+let _rngChain = Promise.resolve();
+const _rngFail = {};
+function _ymd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function _ymdAdd(s, n){ const d = new Date(s+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+function _covList(){
+  if(!S._cov) S._cov = [[_monthStartStr(), _RNG_ALL_TO]];
+  return S._cov;
+}
+function _rngMissing(f, t){
+  if(f > t){ const x=f; f=t; t=x; }
+  let gaps = [[f,t]];
+  for(const [a,b] of _covList()){
+    const next = [];
+    for(const [gf,gt] of gaps){
+      if(b < gf || a > gt){ next.push([gf,gt]); continue; }
+      if(gf < a) next.push([gf, _ymdAdd(a,-1)]);
+      if(gt > b) next.push([_ymdAdd(b,1), gt]);
     }
-  } catch(e){
-    // Offline/dhimu net/timeout - je 200 chhe te thi j kaam chalavo
-    if(el){ el.textContent='⚠️ Juna bills load na thaya (net dhimu chhe?) - fakt recent bills dekhay chhe.'; }
+    gaps = next;
   }
-  _rptLoading = false;
+  return gaps;
+}
+function rangeLoaded(f, t){ return _rngMissing(f, t).length===0; }
+function _allLoaded(){ return rangeLoaded(_RNG_ALL_FROM, _RNG_ALL_TO); }
+function _covAdd(f, t){
+  const L = _covList().concat([[f,t]]).sort((x,y)=> x[0]<y[0] ? -1 : x[0]>y[0] ? 1 : 0);
+  const out = [];
+  for(const iv of L){
+    const last = out[out.length-1];
+    const lastNext = last ? (last[1]===_RNG_ALL_TO ? last[1] : _ymdAdd(last[1],1)) : null;
+    if(last && iv[0] <= lastNext){ if(iv[1] > last[1]) last[1] = iv[1]; }
+    else out.push([iv[0], iv[1]]);
+  }
+  S._cov = out;
+}
+function _addRowsToReport(rows){   // coverage vadhaarya vagar bills lookup mate umero (customer bills vagere)
+  if(!S.reportInvoices) S.reportInvoices = S.invoices.slice();
+  const have = new Set(S.reportInvoices.map(i=>i.id));
+  rows.forEach(r=>{ if(!have.has(r.id)) S.reportInvoices.push(r); });
+}
+async function _ensureRangeNow(f, t){
+  const miss = _rngMissing(f, t);
+  if(!miss.length) return;
+  if(!S.reportInvoices) S.reportInvoices = S.invoices.slice();
+  const bid = S.activeBranchId || 1;
+  for(const [a,b] of miss){
+    let all = [], off = 0;
+    for(;;){
+      // incl_excl/incl_adv = kacha rows (page size sacho rakhva); excluded/advance niche thi kadhishu
+      const rows = await api('invoices?order=id.desc&branch_id=eq.'+bid+'&bill_date_parsed=gte.'+a+'&bill_date_parsed=lte.'+b+'&limit=1000&offset='+off+'&incl_excl=1&incl_adv=1');
+      if(!Array.isArray(rows)) throw new Error('bills load na thaya');
+      all = all.concat(rows);
+      if(rows.length < 1000) break;
+      off += 1000;
+    }
+    const keepRows = all.filter(i=>!i.exclude_from_register && !/^advance/.test(i.status||''));
+    const ids = new Set(keepRows.map(i=>i.id));
+    S.reportInvoices = S.reportInvoices.filter(i=>!ids.has(i.id)).concat(keepRows);
+    S.reportInvoices.sort((x,y)=> String(y.created_at||'9999').localeCompare(String(x.created_at||'9999')));
+    _covAdd(a, b);
+  }
+}
+function ensureRange(f, t){
+  const p = _rngChain.then(()=>_ensureRangeNow(f, t));
+  _rngChain = p.catch(()=>{});
+  return p;
+}
+function ensureAll(){ return ensureRange(_RNG_ALL_FROM, _RNG_ALL_TO); }
+function ensureAllSafe(){ return ensureAll().catch(e=>{ toast('⚠️ Juna bills load na thaya: '+e.message,'error'); }); }
+// true = load sharu karyu (caller e return karvu); false = load jaruri nathi / haal fail — caller render chalu rakhe
+function _loadThenRender(f, t, fn){
+  const key = f+'|'+t;
+  if(_rngFail[key] && Date.now()-_rngFail[key] < 30000) return false;
+  toast('⏳ Bills load thai rahya chhe...','success');
+  ensureRange(f, t).then(()=>fn()).catch(e=>{ _rngFail[key]=Date.now(); toast('⚠️ Bills load na thaya: '+e.message,'error'); });
+  return true;
+}
+
+// Reports/History/Products/Customers khole tyare have kai download nathi thatu — fakt jaruri tarikho on-demand load thay chhe
+async function ensureReportData(force){
+  if(!S.reportInvoices) S.reportInvoices = S.invoices.slice();
+  _covList();
 }
 
 function updateReports(){
@@ -7151,7 +7236,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v82';
+const APP_VERSION = 'v83';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
