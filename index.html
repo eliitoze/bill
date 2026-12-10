@@ -5612,8 +5612,8 @@ function openCustomerBills(custId){
   document.getElementById('custBillsModal').style.display='flex';
 
   // v83: fakt aa customer na bills server thi (nana ane sacha) — badha 10,000 nahi
-  api('invoices?order=id.desc&customer_id=eq.'+custId+'&limit=2000').catch(()=>null).then(rows=>{
-    if(Array.isArray(rows)) _addRowsToReport(rows);
+  api('invoices?order=id.desc&customer_id=eq.'+custId+'&limit=2000&incl_excl=1').catch(()=>null).then(rows=>{
+    if(Array.isArray(rows)) _addRowsToReport(rows.filter(r=>!r.exclude_from_register));
     const bills = (Array.isArray(rows) ? rows : rptInvoices().filter(inv=>inv.customer_id===custId))
       .sort((a,b)=>(b.id||0)-(a.id||0));
     const totalAmt = bills.reduce((s,i)=>s+parseFloat(i.total||0),0);
@@ -5651,6 +5651,7 @@ function filterCustBillRows(){
 }
 
 function openCustBillEdit(invId){
+  if((window._custBillRows||[]).some(x=>x.id===invId && x.exclude_from_register)) return;
   const inv = rptInvoices().find(x=>x.id===invId) || S.invoices.find(x=>x.id===invId);
   if(!inv){ toast('Bill na madyu','error'); return; }
   document.getElementById('custBillsModal').style.display='none';
@@ -7236,7 +7237,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v83';
+const APP_VERSION = 'v84';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
