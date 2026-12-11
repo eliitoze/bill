@@ -4038,7 +4038,8 @@ function getBillData(invData){
     payment = bd.payment; note = bd.note;
   }
   const billTime = invData ? (invData.bill_time||'') : new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true});
-  return {items, t, customer, custPhone, mobile, billNum, dateStr, payment, note, billTime};
+  const payments = invData ? (invData.payments||null) : ((VB.split&&VB.split.length)?VB.split:null);
+  return {items, t, customer, custPhone, mobile, billNum, dateStr, payment, note, billTime, payments};
 }
 
 // ===== BUILD BILL HTML (used for both print & WhatsApp image) =====
@@ -4094,6 +4095,9 @@ function buildBillHTML(d, forImage=false){
       <td style="font-size:${fs};font-weight:${bold?fw:fwN};padding:2px 1px;width:40%;text-align:left">${val}</td>
     </tr>`;
 
+  const isSplit = Array.isArray(d.payments) && d.payments.length > 1;
+  const splitRows = isSplit ? d.payments.map(pm=>totRow('  '+(PAY_LABELS[pm.mode]||pm.mode)+(pm.mode==='exchange'&&pm.note?' ('+pm.note+')':''), parseFloat(pm.amount||0).toFixed(0))).join('') : '';
+
   return `<div style="width:${w};background:#fff;color:#000;font-family:'Courier New',Courier,monospace;font-weight:${fw};padding:${p};box-sizing:border-box;word-break:break-word;-webkit-print-color-adjust:exact;print-color-adjust:exact">
 
     <!-- SHOP HEADER -->
@@ -4142,12 +4146,13 @@ function buildBillHTML(d, forImage=false){
       ${d.t.disc>0 ? totRow('Discount('+d.t.disc+'%)', '-'+parseFloat(d.t.discAmt).toFixed(0)) : ''}
       ${parseFloat(d.t.gst)>0 ? totRow('GST('+Math.round(d.t.gstRate)+'%)', parseFloat(d.t.gst).toFixed(0)) : ''}
       ${totRow('Received', parseFloat(d.t.grand).toFixed(0))}
+      ${splitRows}
       ${totRow('Balance', '0')}
       ${d.t.disc>0 ? totRow('You Saved', parseFloat(d.t.discAmt).toFixed(0), true) : ''}
     </table>
     ${dash}
 
-    ${d.payment?`<div style="font-size:${fsSm};font-weight:${fw};margin:2px 0;word-break:break-word">Payment: ${PAY_LABELS[d.payment]||d.payment}</div>${dash}`:''}
+    ${d.payment && !isSplit?`<div style="font-size:${fsSm};font-weight:${fw};margin:2px 0;word-break:break-word">Payment: ${PAY_LABELS[d.payment]||d.payment}</div>${dash}`:''}
     ${d.note?`<div style="font-size:${fsXs};font-weight:${fwN};margin:2px 0;word-break:break-word">Note: ${d.note}</div>${dash}`:''}
 
     <!-- TERMS — word-break fix -->
@@ -7239,7 +7244,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v85';
+const APP_VERSION = 'v86';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
