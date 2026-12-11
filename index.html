@@ -4147,6 +4147,7 @@ function buildBillHTML(d, forImage=false){
     </table>
     ${dash}
 
+    ${d.payment?`<div style="font-size:${fsSm};font-weight:${fw};margin:2px 0;word-break:break-word">Payment: ${PAY_LABELS[d.payment]||d.payment}</div>${dash}`:''}
     ${d.note?`<div style="font-size:${fsXs};font-weight:${fwN};margin:2px 0;word-break:break-word">Note: ${d.note}</div>${dash}`:''}
 
     <!-- TERMS — word-break fix -->
@@ -4461,6 +4462,7 @@ function buildVyaparMsg(items, t, customer, custPhone, billNum, dateStr, payment
   }
   msg += '*Total:      ₹' + parseFloat(t.grand).toFixed(0) + '*\n';
   msg += 'Received:    ₹' + parseFloat(t.grand).toFixed(0) + '\n';
+  if(payment) msg += 'Payment:     *' + String(PAY_LABELS[payment]||payment).split(' + ').join('*\n                  *') + '*\n';
   if(t.disc > 0){
     msg += '*You Saved:  ₹' + parseFloat(t.discAmt).toFixed(1) + '*\n';
   }
@@ -5997,7 +5999,7 @@ function resendWA(id){
   const msg = buildVyaparMsg(
     inv.items||[], t,
     inv.customer_name, cust?cust.phone:'',
-    inv.bill_code || inv.bill_number, inv.bill_date, inv.payment_mode, inv.note||'',
+    inv.bill_code || inv.bill_number, inv.bill_date, payLabel(inv), inv.note||'',
     inv.public_token||''
   );
   sendToWA(cust?cust.phone:'', msg);
@@ -7237,7 +7239,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v84';
+const APP_VERSION = 'v85';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
