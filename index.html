@@ -1113,9 +1113,12 @@ input:checked + .vb-slider:before { transform: translateX(16px); }
     <div class="page active" id="page-dashboard">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <span style="font-size:13px;color:var(--muted);font-weight:600">Today's Overview</span>
-        <button onclick="toggleDashPrivacy()" id="dashPrivacyBtn" style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;color:var(--accent);font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;display:flex;align-items:center;gap:5px">
-          🙈 Show
-        </button>
+        <div style="display:flex;align-items:center;gap:8px">
+          <button onclick="dashSwitchBranch()" id="dashBranchBtn" style="display:none;background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;color:var(--text);font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;align-items:center;gap:5px;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></button>
+          <button onclick="toggleDashPrivacy()" id="dashPrivacyBtn" style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;color:var(--accent);font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;display:flex;align-items:center;gap:5px">
+            🙈 Show
+          </button>
+        </div>
       </div>
       <div class="stats-grid">
         <div class="stat-card green" style="background:linear-gradient(135deg,rgba(16,185,129,0.18) 0%,rgba(6,78,59,0.10) 100%);border-color:rgba(16,185,129,0.35)">
@@ -2496,6 +2499,7 @@ async function loadBranches(){
     S.branches = cached ? JSON.parse(cached) : [{id:1, name:'Main Branch'}];
   }
   localStorage.setItem('sb_branches', JSON.stringify(S.branches));
+  if(typeof updateDashBranchBtn==='function') updateDashBranchBtn();
 }
 
 function populateLoginBranches(){
@@ -2519,6 +2523,7 @@ function setActiveBranch(id, name){
   if(chip){ chip.textContent = '🏪 '+name; chip.style.display='inline-block'; }
   const lbl = document.getElementById('activeBranchLabel');
   if(lbl) lbl.textContent = name;
+  if(typeof updateDashBranchBtn==='function') updateDashBranchBtn();
 }
 
 async function addBranch(){
@@ -2578,6 +2583,7 @@ function renderBranchList(){
 }
 
 function renderBranchToggle(){
+  if(typeof updateDashBranchBtn==='function') updateDashBranchBtn();
   const card = document.getElementById('branchSwitchCard');
   const list = document.getElementById('branchToggleList');
   if(!card||!list) return;
@@ -6013,6 +6019,31 @@ function resendWA(id){
 // ===== DASHBOARD =====
 window._dashPrivacy = true;
 
+// Dashboard par Eliitoze <-> North Star quick switch (Hide button ni baju ma)
+const DASH_SWITCH_IDS = [1, 4];
+function dashSwitchTarget(){
+  const list = DASH_SWITCH_IDS
+    .map(id => (S.branches||[]).find(b => parseInt(b.id) === id))
+    .filter(Boolean);
+  if(list.length < 2) return null;
+  const cur = parseInt(S.activeBranchId || 1);
+  return list.find(b => parseInt(b.id) !== cur) || null;
+}
+function updateDashBranchBtn(){
+  const btn = document.getElementById('dashBranchBtn');
+  if(!btn) return;
+  const t = dashSwitchTarget();
+  if(!t){ btn.style.display = 'none'; return; }
+  btn.style.display = 'flex';
+  btn.textContent = '🔄 ' + t.name;
+  btn.title = 'Switch to ' + t.name;
+}
+function dashSwitchBranch(){
+  const t = dashSwitchTarget();
+  if(!t) return;
+  switchActiveBranch(parseInt(t.id), t.name);
+}
+
 function toggleDashPrivacy(){
   window._dashPrivacy = !window._dashPrivacy;
   const btn = document.getElementById('dashPrivacyBtn');
@@ -7255,7 +7286,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v87';
+const APP_VERSION = 'v88';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
