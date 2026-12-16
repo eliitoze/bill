@@ -1156,6 +1156,8 @@ input:checked + .vb-slider:before { transform: translateX(16px); }
         <div class="card"><div class="card-title">Recent Bills</div><div id="d-recent"><div class="empty"><div class="ei">🧾</div><p>No bills yet</p></div></div></div>
         <div class="card"><div class="card-title" style="display:flex;justify-content:space-between;align-items:center">🏆 Top 5 Items<span style="font-size:10px;color:var(--muted);font-weight:500">Aa mahino</span></div><div id="d-top5"><div style="text-align:center;padding:20px;color:var(--muted);font-size:12px">Loading...</div></div></div>
       </div>
+      <!-- App version - deploy verify karva mate (Dashboard na chhella ma) -->
+      <div style="text-align:center;font-size:10px;color:var(--muted);margin-top:16px" id="appVersionFooter"></div>
     </div>
 
     <!-- BILLING -->
@@ -1891,8 +1893,6 @@ input:checked + .vb-slider:before { transform: translateX(16px); }
           </div>
         </div>
 
-        <!-- App version - deploy verify karva mate -->
-        <div style="text-align:center;font-size:10px;color:var(--muted);margin-top:16px" id="appVersionFooter"></div>
       </div>
     </div>
 
@@ -7284,9 +7284,9 @@ function toast(msg,type=''){
 
 // ===== APP VERSION =====
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
-// Settings page ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
+// Dashboard na chhella ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v89';
+const APP_VERSION = 'v90';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
