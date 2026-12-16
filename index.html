@@ -4400,50 +4400,62 @@ function rawbtTestPrint(){
 function buildVyaparMsg(items, t, customer, custPhone, billNum, dateStr, payment, note, billToken){
   const s = S.settings;
   const billStr = String(billNum).padStart(4,'0');
-  const bar = '━━━━━━━━━━━━━━';
-  const rs = n => '₹' + Math.round(parseFloat(n)||0).toLocaleString('en-IN');
+  const W = 26, line = '-'.repeat(W);
+  const num = n => Math.round(parseFloat(n)||0).toLocaleString('en-IN');
   const unesc = v => String(v||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+  const row = (l, r) => l + ' '.repeat(Math.max(1, W - l.length - r.length)) + r + '\n';
+  // Akha shabde wrap
+  const wrap = (text, w) => {
+    const out = []; let cur = '';
+    String(text).split(/\s+/).filter(Boolean).forEach(word => {
+      while(word.length > w){ if(cur){ out.push(cur); cur=''; } out.push(word.slice(0,w)); word = word.slice(w); }
+      if(!cur) cur = word;
+      else if((cur+' '+word).length <= w) cur += ' ' + word;
+      else { out.push(cur); cur = word; }
+    });
+    if(cur) out.push(cur);
+    return out;
+  };
 
-  let msg = '✨ *' + (s.shop_name||'ELIITOZE JEWELZ').toUpperCase() + '* ✨\n';
-  if(s.address) msg += '_' + s.address.replace(/\n/g,', ').trim() + '_\n';
+  let msg = '*' + (s.shop_name||'ELIITOZE JEWELZ').toUpperCase() + '*\n';
+  if(s.address) msg += s.address.replace(/\n/g,', ').trim() + '\n';
   if(s.phone) msg += 'Ph: ' + s.phone + '\n';
   if(s.gst_number) msg += 'GSTIN: ' + s.gst_number + '\n';
 
-  msg += '\nHello *' + customer + '* 🙏\nThank you for shopping with us!\n\n';
-  if(custPhone) msg += '📞 ' + custPhone + '\n';
-  msg += '🧾 Bill: *' + billStr + '*  |  ' + dateStr + '\n\n🛍️ *YOUR PURCHASE*\n\n';
+  let b = line + '\n        SALES BILL\n' + line + '\n';
+  b += 'Bill No : ' + billStr + '\nDate    : ' + dateStr + '\n';
+  wrap(customer, W-10).forEach((x,i)=> b += (i ? '          ' : 'Name    : ') + x + '\n');
+  if(custPhone) b += 'Phone   : ' + custPhone + '\n';
+  b += line + '\nItem           Qty  Amount\n' + line + '\n';
 
   let totalQty = 0;
   items.forEach((item, i) => {
     const qty = parseInt(item.qty)||1;
     totalQty += qty;
     // Product code sirf message ma thi kadhvo
-    const name = String(item.name).replace(/^\s*\([A-Z][0-9K]*R\d+\)\s*/i,'').trim() || String(item.name);
-    msg += '*' + (i+1) + '. ' + name + '*\n' + qty + ' × ' + rs(item.price) + ' = *' + rs(item.total) + '*\n\n';
+    let name = String(item.name).replace(/^\s*\([A-Z][0-9K]*R\d+\)\s*/i,'').trim() || String(item.name);
+    if(name === name.toUpperCase()) name = name.toLowerCase().replace(/(^|\s)[a-z]/g, c=>c.toUpperCase());
+    const sr = (i+1) + '. ';
+    wrap(name, W - 10).forEach((x,n)=> b += (n ? ' '.repeat(sr.length) : sr) + x + '\n');
+    b += ('   @' + num(item.price)).padEnd(15) + String(qty).padStart(3) + num(item.total).padStart(8) + '\n';
   });
 
-  msg += bar + '\n';
-  if(t.disc > 0) msg += 'Subtotal: ' + rs(t.sub) + '\nDiscount (' + t.disc + '%): -' + rs(t.discAmt) + '\n';
-  if(parseFloat(t.gst)>0) msg += 'GST (' + Math.round(t.gstRate) + '%): ' + rs(t.gst) + '\n';
-  msg += '💰 *TOTAL: ' + rs(t.grand) + '*  (' + totalQty + ' Pcs)\n';
-  msg += 'Received: ' + rs(t.grand) + '\n';
-  if(payment) msg += '✅ Payment: *' + String(PAY_LABELS[payment]||payment).split(' + ').join('*\n✅ *') + '*\n';
-  if(t.disc > 0) msg += '🎉 *You Saved: ' + rs(t.discAmt) + '*\n';
-  msg += bar + '\n';
-  if(note) msg += '📝 _' + note + '_\n';
+  b += line + '\n';
+  if(t.disc > 0){ b += row('Subtotal', num(t.sub)); b += row('Discount ' + t.disc + '%', '-' + num(t.discAmt)); }
+  if(parseFloat(t.gst)>0) b += row('GST ' + Math.round(t.gstRate) + '%', num(t.gst));
+  b += 'TOTAL'.padEnd(15) + String(totalQty).padStart(3) + ('₹'+num(t.grand)).padStart(8) + '\n';
+  const pays = payment ? String(PAY_LABELS[payment]||payment).split(' + ') : [];
+  if(pays.length > 1){ b += row('Received', '₹'+num(t.grand)); pays.forEach(p => wrap(p, W-2).forEach(x => b += '  ' + x + '\n')); }
+  else b += row('Received' + (pays.length ? ' ('+pays[0]+')' : ''), '₹'+num(t.grand));
+  b += line + '\n';
+  msg += '```\n' + b + '```\n';
 
-  // Settings na terms: (n) vali lines - free/warranty = Benefits, baki = Terms
-  const benefits = [], terms = [], closing = [];
-  unesc(s.terms).split('\n').map(l=>l.trim()).filter(Boolean).forEach(l => {
-    const m = l.match(/^\(?\d+[).]\s*(.*)$/);
-    if(!m) closing.push(l);
-    else (/free|warranty/i.test(m[1]) ? benefits : terms).push(m[1]);
-  });
-  if(benefits.length) msg += '\n💎 *Your Benefits*\n' + benefits.map(b=>'✔️ '+b).join('\n') + '\n';
-  if(terms.length) msg += '\n📌 *Terms*\n' + terms.map(x=>'> '+x).join('\n') + '\n';
-  msg += '\n_' + (closing.length ? closing.join(' ') : (s.thank_you||'Thank you for your purchase!')) + '_ 😊\n';
+  if(note) msg += 'Note: ' + note + '\n';
+  const terms = unesc(s.terms).trim();
+  if(terms) msg += '\n*Terms & Conditions*\n' + terms + '\n';
+  msg += '\n' + (s.thank_you||'Thank you for your purchase!') + '\n';
 
-  if(billToken) msg += '\n📄 *View Digital Bill* 👇\nhttps://bill.eliitoze.in/#' + billToken + '\n';
+  if(billToken) msg += '\n*View Digital Bill:*\nhttps://bill.eliitoze.in/#' + billToken + '\n';
   return msg;
 }
 
@@ -7230,7 +7242,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Dashboard na chhella ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v91';
+const APP_VERSION = 'v92';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
