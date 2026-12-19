@@ -1,7 +1,7 @@
-// ShopBill Pro — Service Worker (v1)
+// ShopBill Pro — Service Worker (v2)
 // Cache (jem pehla blob ma hatu, e j logic) + Push Notifications
 
-const CACHE = 'shopbill-v1';
+const CACHE = 'shopbill-v2';
 const FILES = ['./', './index.html'];
 
 self.addEventListener('install', e => {
