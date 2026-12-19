@@ -1,6 +1,3 @@
-
-Content-Disposition: form-data; name="worker.js"
-
 /**
  * ShopBill Pro - Cloudflare Worker v8.4 (sales returns route + live invoice sync via Durable Object)
  * Changes from v6.2:
