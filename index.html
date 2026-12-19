@@ -4309,6 +4309,7 @@ function thermalPrint(invData){
 // Bill ne image banavi ne ESC/POS raster tarike RawBT app ne moklay chhe.
 // Gujarati font + bill layout jem chhe tem j chhape. Laptop par aano upyog nathi thato.
 const RAWBT_DOTS = 384;   // 2-inch (58mm) printer = 384 dots. 3-inch hoy to 576 karo.
+const RAWBT_SAFE = 16;   // printer na dar kinara (left+right) 16-16 dots khali — last digits kapay nahi
 
 function getPrintMode(){
   try{ return localStorage.getItem('sb_print_mode') || 'auto'; }catch(e){ return 'auto'; }
@@ -4348,12 +4349,15 @@ async function rawbtPrintHTML(html){
     if(document.fonts && document.fonts.ready) await document.fonts.ready;
     const src = await html2canvas(wrap, {scale: RAWBT_DOTS/220, backgroundColor:'#fff', useCORS:true});
     const W = RAWBT_DOTS;
-    const H = Math.max(1, Math.round(src.height * W / src.width));
+    // Safe margin: printer na kinara na last digits kapay nahi te mate bill ne thodu compact kari
+    // vachche (left/right ma RAWBT_SAFE dots khali) chhapay chhe. Jaroor lage to aa number vadharo/ghatado.
+    const SAFE = RAWBT_SAFE, CW = W - 2*SAFE;
+    const H = Math.max(1, Math.round(src.height * CW / src.width));
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0,0,W,H);
-    ctx.drawImage(src, 0, 0, W, H);
+    ctx.drawImage(src, SAFE, 0, CW, H);
     const px = ctx.getImageData(0,0,W,H).data;
 
     // ESC/POS: init + GS v 0 raster (200-line bands, jethi nana buffer vala printer pan chale) + feed
@@ -7281,7 +7285,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Dashboard na chhella ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v1';
+const APP_VERSION = 'v2';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
