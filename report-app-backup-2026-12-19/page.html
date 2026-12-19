@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="gu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#15110e">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<title>Eliitoze Report</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#15110e;color:#f5ece0;font-family:system-ui,-apple-system,'Noto Sans Gujarati','Segoe UI',Roboto,sans-serif}
+body{min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button{font-family:inherit}
+.hide{display:none!important}
+#lock{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+.logo{width:64px;height:64px;border-radius:16px}
+h1{font-size:20px;margin:12px 0 4px;color:#e3b74f}
+.sub{color:#a89883;font-size:13px;margin-bottom:22px;text-align:center}
+.dots{display:flex;gap:14px;margin:6px 0 10px}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid #e3b74f;display:block}
+.dot.on{background:#e3b74f}
+.err{min-height:20px;color:#ef7b6b;font-size:13px;margin-bottom:10px;text-align:center;max-width:300px}
+.pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px}
+.pad button{height:72px;border-radius:50%;border:1px solid #34291f;background:#201a15;color:#f5ece0;font-size:26px}
+.pad button:active{background:#34291f}
+.pad .ph{visibility:hidden}
+.fp{margin-top:20px;background:none;border:1px solid #e3b74f;color:#e3b74f;border-radius:24px;padding:10px 22px;font-size:15px}
+#app{max-width:560px;margin:0 auto;padding:0 12px 40px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 2px 8px}
+.ttl{font-size:19px;font-weight:700;color:#e3b74f}
+.acts{display:flex;gap:8px}
+.ib{background:#201a15;border:1px solid #34291f;color:#f5ece0;border-radius:10px;width:40px;height:40px;font-size:18px}
+.banner{display:block;width:100%;background:#2b2210;border:1px dashed #e3b74f;color:#e3b74f;border-radius:12px;padding:11px;font-size:14px;margin:6px 0 10px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px}
+.tab,.chip{flex:0 0 auto;background:#201a15;border:1px solid #34291f;color:#cdbfa9;border-radius:18px;padding:8px 14px;font-size:14px}
+.tab.on,.chip.on{background:#e3b74f;border-color:#e3b74f;color:#15110e;font-weight:700}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:0 0 10px}
+.cust{display:flex;align-items:center;gap:8px;padding:0 0 10px;color:#a89883}
+.cust input{flex:1;min-width:0;background:#201a15;border:1px solid #34291f;color:#f5ece0;border-radius:10px;padding:9px;font-size:14px;color-scheme:dark}
+.tg{display:flex;align-items:center;gap:10px;margin:0 2px 10px;color:#cdbfa9;font-size:14px;cursor:pointer}
+.tg input{width:20px;height:20px;accent-color:#e3b74f;margin:0}
+.rng{color:#a89883;font-size:13px;margin:0 2px 8px}
+.cards{display:grid;grid-template-columns:1fr 1.5fr 1.5fr;gap:8px}
+.card{background:#201a15;border:1px solid #34291f;border-radius:14px;padding:12px 10px}
+.card .l{font-size:12px;color:#a89883}
+.card .v{font-size:19px;font-weight:700;margin-top:4px;word-break:break-all}
+.card.g .v{color:#5fcf8a}
+.xn{margin:10px 2px 6px;font-size:13px;color:#e3b74f}
+.day{background:#1b1612;border:1px solid #34291f;border-radius:14px;margin-top:10px;overflow:hidden}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:12px;cursor:pointer}
+.dn{color:#a89883;font-size:13px;margin-left:4px}
+.dc{color:#a89883;font-size:12px;margin-top:2px}
+.dr{text-align:right}
+.dp{font-size:12px;color:#5fcf8a;margin-top:2px}
+.dbody{border-top:1px solid #34291f}
+.bill{padding:10px 12px;border-top:1px solid #2a2118}
+.list>.bill{background:#1b1612;border:1px solid #34291f;border-radius:12px;margin-top:8px}
+.bill.x{background:#241a14}
+.b1,.b2,.b3{display:flex;align-items:center;gap:8px}
+.b1{font-size:12px;color:#a89883}
+.code{color:#e3b74f;font-weight:700;font-size:13px}
+.tag{background:#6b2a22;color:#ffb4a8;border-radius:6px;padding:1px 6px;font-size:10px;font-weight:700}
+.mode{text-transform:uppercase;font-size:10px;border:1px solid #34291f;border-radius:6px;padding:1px 6px}
+.time{margin-left:auto}
+.b2{justify-content:space-between;margin-top:4px}
+.cust2{font-size:15px}
+.amt{font-weight:700;font-size:16px}
+.b3{justify-content:space-between;margin-top:3px;font-size:12px;color:#a89883}
+.it{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;flex:1}
+.pf{color:#5fcf8a;white-space:nowrap}
+.empty{text-align:center;color:#a89883;padding:36px 0}
+.foot{text-align:center;color:#6e6150;font-size:11px;margin-top:18px}
+</style>
+</head>
+<body>
+<div id="lock">
+  <img class="logo" src="/icon-192.png" alt="">
+  <h1>Eliitoze Report</h1>
+  <div class="sub">PIN નાખો અથવા ફિંગરપ્રિન્ટ વાપરો</div>
+  <div class="dots" id="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div>
+  <div class="err" id="err"></div>
+  <div class="pad" id="pad"></div>
+  <button class="fp hide" id="fpbtn">👆 ફિંગરપ્રિન્ટથી ખોલો</button>
+</div>
+<div id="app" class="hide">
+  <div class="top">
+    <div class="ttl">Full Report</div>
+    <div class="acts"><button class="ib hide" id="inst" title="Install">📲</button><button class="ib" id="rf">↻</button><button class="ib" id="lk">🔒</button></div>
+  </div>
+  <button class="banner hide" id="fpb">👆 આ ફોનમાં ફિંગરપ્રિન્ટ ચાલુ કરો</button>
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-r="today">Today</button>
+    <button class="tab" data-r="yest">Yesterday</button>
+    <button class="tab" data-r="week">This Week</button>
+    <button class="tab" data-r="month">This Month</button>
+    <button class="tab" data-r="custom">તારીખ</button>
+  </div>
+  <div class="cust hide" id="cust"><input type="date" id="df"><span>→</span><input type="date" id="dt"></div>
+  <div class="chips" id="chips"></div>
+  <label class="tg" id="xtg"><input type="checkbox" id="xchk" checked><span id="xlbl">Excluded બિલ બતાવો</span></label>
+  <div class="rng" id="rng"></div>
+  <div id="sum"></div>
+  <div class="list" id="list"></div>
+  <div class="foot" id="foot"></div>
+</div>
+<script>
+(function(){
+var TOKEN=null, DATA=null, RANGE='today', BR='all', SX=true, FROM='', TO='', OPEN={}, PIN='', BUSY=false, INST=null, HID=0;
+function $(i){ return document.getElementById(i); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function pad(n){ return n<10?'0'+n:''+n; }
+function ymd(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function inr(n){ n=Math.round(Number(n)||0); var neg=n<0; return (neg?'-':'')+'₹'+Math.abs(n).toLocaleString('en-IN'); }
+function dmy(s){ var p=String(s).split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
+function dayName(s){ var d=new Date(s+'T12:00:00'); return ['રવિ','સોમ','મંગળ','બુધ','ગુરુ','શુક્ર','શનિ'][d.getDay()]; }
+function b2buf(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; var b=atob(s), a=new Uint8Array(b.length); for(var i=0;i<b.length;i++) a[i]=b.charCodeAt(i); return a.buffer; }
+function buf2b(buf){ var a=new Uint8Array(buf), s=''; for(var i=0;i<a.length;i++) s+=String.fromCharCode(a[i]); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function hasPk(){ try{ return localStorage.getItem('rp_pk')==='1'; }catch(e){ return false; } }
+
+function post(path, body, auth){
+  var h={'Content-Type':'application/json'}; if(auth && TOKEN) h['Authorization']='Bearer '+TOKEN;
+  return fetch(path,{method:'POST',headers:h,body:JSON.stringify(body||{})}).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){
+      j._s=r.status;
+      if(r.status===401 && auth) lockNow('સેશન પૂરું થયું, ફરી લૉગિન કરો');
+      return j;
+    });
+  });
+}
+function getJson(path){
+  var h={}; if(TOKEN) h['Authorization']='Bearer '+TOKEN;
+  return fetch(path,{headers:h,cache:'no-store'}).then(function(r){
+    if(r.status===401){ lockNow('સેશન પૂરું થયું, ફરી લૉગિન કરો'); throw new Error('401'); }
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return r.json();
+  });
+}
+
+/* ---------- lock screen ---------- */
+function drawDots(){ var d=$('dots').children; for(var i=0;i<d.length;i++) d[i].className='dot'+(i<PIN.length?' on':''); }
+function buildPad(){
+  var h='', k=['1','2','3','4','5','6','7','8','9','','0','⌫'];
+  for(var i=0;i<k.length;i++){
+    if(k[i]==='') h+='<button class="ph" disabled></button>';
+    else h+='<button data-k="'+k[i]+'">'+k[i]+'</button>';
+  }
+  $('pad').innerHTML=h;
+}
+function showLock(msg){
+  $('app').classList.add('hide'); $('lock').classList.remove('hide');
+  PIN=''; drawDots(); $('err').textContent=msg||'';
+  if(hasPk() && window.PublicKeyCredential) $('fpbtn').classList.remove('hide'); else $('fpbtn').classList.add('hide');
+}
+function lockNow(msg){ TOKEN=null; DATA=null; showLock(msg); }
+function unlock(token){
+  TOKEN=token; $('lock').classList.add('hide'); $('app').classList.remove('hide'); $('err').textContent='';
+  if(!hasPk() && window.PublicKeyCredential) $('fpb').classList.remove('hide'); else $('fpb').classList.add('hide');
+  load();
+}
+function submitPin(){
+  BUSY=true; $('err').textContent='ચકાસી રહ્યા છીએ…';
+  post('/api/login',{pin:PIN}).then(function(j){
+    BUSY=false;
+    if(j.ok){ unlock(j.token); return; }
+    PIN=''; drawDots();
+    if(j.locked){ $('err').textContent='ઘણા ખોટા PIN. '+Math.ceil(j.locked/60)+' મિનિટ પછી ફરી પ્રયાસ કરો (ફિંગરપ્રિન્ટ ચાલશે)'; }
+    else if(j._s===401 || j.err==='pin'){ $('err').textContent='ખોટો PIN'+(j.left?' ('+j.left+' પ્રયાસ બાકી)':''); }
+    else { $('err').textContent='સર્વર સમસ્યા, ફરી પ્રયાસ કરો'; }
+  }).catch(function(){ BUSY=false; PIN=''; drawDots(); $('err').textContent='ઇન્ટરનેટ નથી'; });
+}
+function press(d){ if(BUSY || PIN.length>=4) return; PIN+=d; drawDots(); if(PIN.length===4) submitPin(); }
+function back(){ if(BUSY) return; PIN=PIN.slice(0,-1); drawDots(); }
+
+/* ---------- fingerprint ---------- */
+function fpLogin(auto){
+  if(!window.PublicKeyCredential || BUSY) return;
+  BUSY=true;
+  post('/api/pk/login-options',{}).then(function(o){
+    if(!o.options) throw new Error('opt');
+    return navigator.credentials.get({publicKey:{challenge:b2buf(o.options.challenge),rpId:o.options.rpId,timeout:60000,userVerification:'required',allowCredentials:[]}}).then(function(c){
+      var r=c.response;
+      return post('/api/pk/login-verify',{challengeToken:o.challengeToken,id:c.id,clientDataJSON:buf2b(r.clientDataJSON),authenticatorData:buf2b(r.authenticatorData),signature:buf2b(r.signature)});
+    });
+  }).then(function(j){
+    BUSY=false;
+    if(j.ok) unlock(j.token); else $('err').textContent='ફિંગરપ્રિન્ટ ચાલી નહીં, PIN નાખો';
+  }).catch(function(){ BUSY=false; if(!auto) $('err').textContent='ફિંગરપ્રિન્ટ રદ થઈ, PIN નાખો'; });
+}
+function fpRegister(){
+  if(!window.PublicKeyCredential){ alert('આ ફોનમાં ફિંગરપ્રિન્ટ સપોર્ટ નથી'); return; }
+  post('/api/pk/register-options',{},true).then(function(o){
+    if(!o.options) throw new Error(o.err||'opt');
+    var op=o.options;
+    return navigator.credentials.create({publicKey:{challenge:b2buf(op.challenge),rp:op.rp,user:{id:b2buf(op.user.id),name:op.user.name,displayName:op.user.displayName},pubKeyCredParams:op.pubKeyCredParams,authenticatorSelection:op.authenticatorSelection,excludeCredentials:(op.excludeCredentials||[]).map(function(x){ return {type:'public-key',id:b2buf(x.id)}; }),timeout:60000,attestation:'none'}}).then(function(c){
+      var r=c.response;
+      return post('/api/pk/register-verify',{challengeToken:o.challengeToken,id:c.id,clientDataJSON:buf2b(r.clientDataJSON),authenticatorData:buf2b(r.getAuthenticatorData()),publicKey:buf2b(r.getPublicKey()),publicKeyAlgorithm:r.getPublicKeyAlgorithm(),deviceName:(navigator.userAgent||'').slice(0,60)},true);
+    });
+  }).then(function(j){
+    if(j.ok){ try{ localStorage.setItem('rp_pk','1'); }catch(e){} $('fpb').classList.add('hide'); alert('ફિંગરપ્રિન્ટ ચાલુ થઈ ગઈ ✔'); }
+    else alert('ફિંગરપ્રિન્ટ ચાલુ ન થઈ: '+(j.err||''));
+  }).catch(function(){ alert('ફિંગરપ્રિન્ટ ચાલુ ન થઈ (રદ થઈ અથવા સપોર્ટ નથી)'); });
+}
+
+/* ---------- report ---------- */
+function calcRange(){
+  var t=new Date(); t.setHours(12,0,0,0);
+  if(RANGE==='today') return [ymd(t),ymd(t)];
+  if(RANGE==='yest'){ var y=new Date(t); y.setDate(y.getDate()-1); return [ymd(y),ymd(y)]; }
+  if(RANGE==='week'){ var w=new Date(t); w.setDate(w.getDate()-((w.getDay()+6)%7)); return [ymd(w),ymd(t)]; }
+  if(RANGE==='month'){ var m=new Date(t.getFullYear(),t.getMonth(),1,12); return [ymd(m),ymd(t)]; }
+  var f=FROM||ymd(t), e=TO||ymd(t); if(e<f){ var x=f; f=e; e=x; } return [f,e];
+}
+function load(){
+  var r=calcRange();
+  $('list').innerHTML='<div class="empty">લોડ થઈ રહ્યું છે…</div>'; $('sum').innerHTML='';
+  getJson('/api/report?from='+r[0]+'&to='+r[1]).then(function(d){ DATA=d; DATA._r=r; render(); }).catch(function(e){
+    if(!TOKEN) return;
+    $('list').innerHTML='<div class="empty">રિપોર્ટ લોડ ન થયો ('+esc(e.message)+')<br>↻ દબાવીને ફરી પ્રયાસ કરો</div>';
+  });
+}
+function byCa(a,b){ return a.ca<b.ca?1:(a.ca>b.ca?-1:0); }
+function billRow(b){
+  var code=b.code||('#'+b.no);
+  var items=(b.it||[]).map(function(i){ return ((Number(i.q)>1)?i.q+'× ':'')+(i.n||''); }).join(', ');
+  return '<div class="bill'+(b.x?' x':'')+'"><div class="b1"><span class="code">'+esc(code)+'</span>'+(b.x?'<span class="tag">EXCL</span>':'')+'<span class="mode">'+esc(b.m||'')+'</span><span class="time">'+esc(b.t||'')+'</span></div>'+
+    '<div class="b2"><span class="cust2">'+esc(b.c||'Walk-in')+'</span><span class="amt">'+inr(b.tot)+'</span></div>'+
+    '<div class="b3"><span class="it">'+esc(items)+'</span><span class="pf">'+inr(b.p)+'</span></div></div>';
+}
+function render(){
+  if(!DATA) return;
+  var all=(DATA.bills||[]).filter(function(b){ return String(b.br)==='1' || String(b.br)==='4'; }), names={}, present={};
+  (DATA.branches||[]).forEach(function(b){ names[b.id]=b.name; });
+  all.forEach(function(b){ present[b.br]=1; });
+  var ids=['1','4'];
+  var ch='<button class="chip'+(BR==='all'?' on':'')+'" data-b="all">All</button>';
+  ids.forEach(function(id){ ch+='<button class="chip'+(String(BR)===id?' on':'')+'" data-b="'+id+'">'+esc(names[id]||('Branch '+id))+'</button>'; });
+  $('chips').innerHTML=ch;
+  var inBr=all.filter(function(b){ return BR==='all' || String(b.br)===String(BR); });
+  var xcnt=inBr.filter(function(b){ return b.x; }).length;
+  $('xlbl').textContent='Excluded બિલ બતાવો'+(xcnt?' ('+xcnt+')':'');
+  var bills=inBr.filter(function(b){ return SX || !b.x; });
+  var rev=0,pf=0,xn=0,xr=0,xp=0;
+  bills.forEach(function(b){ var t=Number(b.tot)||0,p=Number(b.p)||0; rev+=t; pf+=p; if(b.x){ xn++; xr+=t; xp+=p; } });
+  var r=DATA._r;
+  $('rng').textContent=(r[0]===r[1])?dmy(r[0]):(dmy(r[0])+' → '+dmy(r[1]));
+  $('sum').innerHTML='<div class="cards"><div class="card"><div class="l">Bills</div><div class="v">'+bills.length+'</div></div><div class="card"><div class="l">Revenue</div><div class="v">'+inr(rev)+'</div></div><div class="card g"><div class="l">Profit</div><div class="v">'+inr(pf)+'</div></div></div>'+
+    (xn?'<div class="xn">⚠ આમાં Excluded: '+xn+' બિલ · '+inr(xr)+' · Profit '+inr(xp)+'</div>':'');
+  var out='';
+  if(!bills.length) out='<div class="empty">આ સમયમાં કોઈ બિલ નથી</div>';
+  else if(r[0]===r[1]){ bills.slice().sort(byCa).forEach(function(b){ out+=billRow(b); }); }
+  else {
+    var g={}; bills.forEach(function(b){ (g[b.d]=g[b.d]||[]).push(b); });
+    Object.keys(g).sort().reverse().forEach(function(d){
+      var arr=g[d].sort(byCa), rv=0, pp=0; arr.forEach(function(b){ rv+=Number(b.tot)||0; pp+=Number(b.p)||0; });
+      var open=!!OPEN[d];
+      out+='<div class="day"><div class="dh" data-d="'+d+'"><div><b>'+dmy(d)+'</b><span class="dn">'+dayName(d)+'</span><div class="dc">'+arr.length+' બિલ '+(open?'▲':'▼')+'</div></div><div class="dr"><b>'+inr(rv)+'</b><div class="dp">Profit '+inr(pp)+'</div></div></div>'+(open?'<div class="dbody">'+arr.map(billRow).join('')+'</div>':'')+'</div>';
+    });
+  }
+  $('list').innerHTML=out;
+  var n=new Date(); $('foot').textContent='છેલ્લું અપડેટ '+pad(n.getHours())+':'+pad(n.getMinutes());
+}
+
+/* ---------- wiring ---------- */
+function up(el, stop, test){ while(el && el!==stop){ if(test(el)) return el; el=el.parentNode; } return null; }
+buildPad(); drawDots();
+$('pad').addEventListener('click',function(e){
+  var b=up(e.target,this,function(x){ return x.tagName==='BUTTON'; }); if(!b || b.disabled) return;
+  var k=b.getAttribute('data-k'); if(k==='⌫') back(); else if(k) press(k);
+});
+$('fpbtn').addEventListener('click',function(){ fpLogin(false); });
+$('fpb').addEventListener('click',fpRegister);
+$('rf').addEventListener('click',load);
+$('lk').addEventListener('click',function(){ lockNow(''); });
+$('tabs').addEventListener('click',function(e){
+  var b=up(e.target,this,function(x){ return x.getAttribute && x.getAttribute('data-r'); }); if(!b) return;
+  RANGE=b.getAttribute('data-r');
+  var t=this.children; for(var i=0;i<t.length;i++) t[i].className='tab'+(t[i]===b?' on':'');
+  $('cust').classList.toggle('hide',RANGE!=='custom');
+  if(RANGE==='custom'){ if(!$('df').value){ var n=new Date(); $('df').value=ymd(n); $('dt').value=ymd(n); FROM=$('df').value; TO=$('dt').value; } }
+  OPEN={}; load();
+});
+$('df').addEventListener('change',function(){ FROM=this.value; if(RANGE==='custom') load(); });
+$('dt').addEventListener('change',function(){ TO=this.value; if(RANGE==='custom') load(); });
+$('xchk').addEventListener('change',function(){ SX=this.checked; render(); });
+$('chips').addEventListener('click',function(e){
+  var b=up(e.target,this,function(x){ return x.getAttribute && x.getAttribute('data-b'); }); if(!b) return;
+  BR=b.getAttribute('data-b'); render();
+});
+$('list').addEventListener('click',function(e){
+  var h=up(e.target,this,function(x){ return x.getAttribute && x.getAttribute('data-d'); }); if(!h) return;
+  var d=h.getAttribute('data-d'); OPEN[d]=!OPEN[d]; render();
+});
+window.addEventListener('beforeinstallprompt',function(e){ e.preventDefault(); INST=e; $('inst').classList.remove('hide'); });
+$('inst').addEventListener('click',function(){ if(INST){ INST.prompt(); INST=null; $('inst').classList.add('hide'); } });
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){ HID=Date.now(); }
+  else if(TOKEN && HID && Date.now()-HID>120000){ lockNow(''); if(hasPk()) setTimeout(function(){ fpLogin(true); },300); }
+});
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('/sw.js').catch(function(){}); }
+showLock('');
+if(hasPk() && window.PublicKeyCredential) setTimeout(function(){ fpLogin(true); },400);
+})();
+</script>
+</body>
+</html>
