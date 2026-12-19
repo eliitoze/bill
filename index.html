@@ -1083,6 +1083,7 @@ input:checked + .vb-slider:before { transform: translateX(16px); }
     <div class="nav-item nav-products" onclick="askPIN('products')"><span class="nav-icon">💎</span> Products</div>
     <div class="nav-item nav-customers" onclick="showPage('customers',this);renderCusts()"><span class="nav-icon">👥</span> Customers</div>
     <div class="nav-item nav-invoices" onclick="showPage('invoices',this);invSetToday();renderInvs()"><span class="nav-icon">📋</span> Bill History</div>
+      <div class="nav-item nav-salesreturn" onclick="openSalesReturn(this)"><span class="nav-icon">↩️</span> Sales Return</div>
     <div class="nav-item nav-reports" onclick="askPIN('reports')"><span class="nav-icon">📊</span> Reports</div>
     <div class="nav-item nav-advance" onclick="showPage('advance',this);renderAdvanceBills()"><span class="nav-icon">💰</span> Advance Bills</div>
     <div class="nav-item nav-birthdays" onclick="showPage('birthdays',this);renderBirthdays()"><span class="nav-icon">🎂</span> Birthdays</div>
@@ -1163,6 +1164,13 @@ input:checked + .vb-slider:before { transform: translateX(16px); }
     <!-- BILLING -->
     <div class="page" id="page-billing">
       <div id="vyaparBill" class="vbm-s1">
+        <div id="retBanner" style="display:none;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;background:rgba(239,68,68,0.15);border-bottom:2px solid #ef4444;color:#fca5a5;font-size:13px;font-weight:700;flex-shrink:0">
+          <span>↩️ SALES RETURN — વસ્તુ પરત (stock પાછો વધશે)</span>
+          <span style="display:flex;gap:6px">
+            <button type="button" onclick="retOpenHistory()" style="padding:5px 10px;background:var(--s2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;cursor:pointer">📋 Return History</button>
+            <button type="button" onclick="retMode(false)" style="padding:5px 10px;background:var(--s2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;cursor:pointer">✖ Exit</button>
+          </span>
+        </div>
 
         <!-- MOBILE STEP 2 HEADER (desktop ma hidden) -->
         <div class="vbm-step2-head" id="vbmStep2Head">
@@ -1518,6 +1526,7 @@ input:checked + .vb-slider:before { transform: translateX(16px); }
             <div class="stat-card red"><div class="stat-label">GST</div><div class="stat-value" id="day-gst">₹0</div></div>
           </div>
           <div id="rptAdvInfo" style="margin:-4px 0 14px;font-size:12px;color:var(--muted)"></div>
+          <div id="rptRetInfo" style="display:none;margin:-8px 0 14px;font-size:12px;color:#fca5a5"></div>
           <div style="display:flex;gap:14px;flex-wrap:wrap">
             <div class="card" style="flex:2;min-width:280px">
               <div class="card-title">📈 Last 7 Days Trend</div>
@@ -1958,6 +1967,7 @@ input:checked + .vb-slider:before { transform: translateX(16px); }
       <span style="font-size:13px;font-weight:600">Total Sale (Both Branches)</span>
       <span style="font-size:15px;font-weight:700;color:var(--accent)" id="drTotalSale">₹0</span>
     </div>
+    <div id="drRetInfo" style="display:none;margin-top:6px;padding:8px 10px;background:rgba(239,68,68,0.10);border:1px solid rgba(239,68,68,0.30);border-radius:8px;font-size:12px;color:#fca5a5"></div>
     <!-- Calculated Total Profit -->
     <div style="margin-top:6px;padding:10px;background:rgba(52,211,153,0.1);border-radius:8px;display:flex;justify-content:space-between;align-items:center">
       <span style="font-size:13px;font-weight:600;color:#34d399">💚 Total Profit (Calculated)</span>
@@ -3261,6 +3271,8 @@ function mobNavReport(el){
 
 function showPage(page, el){
   if(page !== 'daily') window._drOpen = false;
+  // Sales Return mode: biji koi pan jagya e jata (ke New Bill khole) tyare mode band
+  if(window._vbReturn && !(page==='billing' && window._retOpening)) retMode(false);
   // v81: History bahar jatan search clear (Edit round-trip ma nahi)
   if(page !== 'invoices' && !window._vbBackToHist && !window._vbGoHistAfterSave){
     const _is = document.getElementById('invSearch'); if(_is) _is.value = '';
@@ -4218,7 +4230,8 @@ function thermalPrint(invData){
   ${s.phone?`<div style="${f}font-size:9px;text-align:center">Ph: ${s.phone}</div>`:''}
   ${s.gst_number?`<div style="${f}font-size:9px;text-align:center">GSTIN: ${s.gst_number}</div>`:''}
   <div class="tp-solid"></div>
-  <div style="${f}font-size:10px">Bill No: #${billStr}</div>
+  ${invData._isReturn?`<div style="${f}font-size:13px;font-weight:bold;text-align:center;margin:2px 0">** SALES RETURN **</div>`:''}
+  <div style="${f}font-size:10px">${invData._isReturn?'Return No':'Bill No'}: #${billStr}</div>
   <div style="${f}font-size:10px">Date: ${dateStr}${billTime?' | Time: '+billTime:''}</div>
   <div style="${f}font-size:12px;font-weight:bold;margin-top:2px">${customer}</div>
   ${custPhone?`<div style="${f}font-size:10px">Ph: ${custPhone}</div>`:''}
@@ -4262,10 +4275,10 @@ function thermalPrint(invData){
     ${parseFloat(t.gst)>0?tRow('GST('+Math.round(t.gstRate)+'%)', parseFloat(t.gst).toFixed(0)):''} 
     <tr><td colspan="2"><div class="tp-solid" style="margin:2px 0"></div></td></tr>
     <tr>
-      <td style="${f}font-size:12px;font-weight:bold;padding:2px 0">TOTAL</td>
+      <td style="${f}font-size:12px;font-weight:bold;padding:2px 0">${invData._isReturn?'REFUND':'TOTAL'}</td>
       <td style="${f}font-size:12px;font-weight:bold;padding:2px 0;text-align:right">Rs.${parseFloat(t.grand).toFixed(0)}</td>
     </tr>
-    ${tRow('Payment', payment)}
+    ${tRow(invData._isReturn?'Refund via':'Payment', payment)}
     ${t.disc>0?tRow('You Saved', 'Rs.'+parseFloat(t.discAmt).toFixed(0)):''}
     ${invData&&invData.advance_amount?`
     <tr><td colspan="2"><div class="tp-solid" style="margin:2px 0"></div></td></tr>
@@ -6115,7 +6128,9 @@ function updateDash(){
   const branchInvs = S.invoices.filter(i=>!i.branch_id || parseInt(i.branch_id)===parseInt(bid));
   const paidInvs = branchInvs.filter(i=>!i.status||i.status==='paid');
   const todayInv = paidInvs.filter(i=> normDate(i.bill_date||'') === todayNorm);
-  const sale=todayInv.reduce((s,i)=>s+parseFloat(i.total||0),0);
+  if(retNeed()) retLoad().then(()=>updateDash());
+  const _tr = retSum(retFor(todayStr(), todayStr(), [bid]));
+  const sale=todayInv.reduce((s,i)=>s+parseFloat(i.total||0),0) - _tr.amt;
   document.getElementById('d-sale').textContent = priv ? mask : '\u20b9'+sale.toFixed(0);
   document.getElementById('d-bills').textContent = priv ? mask : todayInv.length;
   const dp=document.getElementById('d-profit'); if(dp) dp.textContent='\ud83d\udd10';
@@ -6433,10 +6448,20 @@ function renderDailyReport(){
   const dayInvs = rptInvoices().filter(i => inRange(i.bill_date));
   window._rdDayInvs = dayInvs;   // charts (payment split) aa vapre chhe
 
-  const sale   = dayInvs.reduce((s,i)=>s+parseFloat(i.total||0),0);
-  const profit = dayInvs.reduce((s,i)=>s+parseFloat(i.profit||0),0);
+  const saleGross   = dayInvs.reduce((s,i)=>s+parseFloat(i.total||0),0);
+  const profitGross = dayInvs.reduce((s,i)=>s+parseFloat(i.profit||0),0);
   const gst    = dayInvs.reduce((s,i)=>s+parseFloat(i.gst||0),0);
+  // Sales Return: e divas na revenue ane profit ma thi minus
+  if(retNeed()) retLoad().then(()=>renderDailyReport());
+  const _R = retSum(retFor(fromEl.value, toEl.value, [S.activeBranchId||1]));
+  const sale   = saleGross - _R.amt;
+  const profit = profitGross - _R.profit;
   const margin = sale>0?((profit/sale)*100).toFixed(1):0;
+  const _ri = document.getElementById('rptRetInfo');
+  if(_ri){
+    if(_R.n>0){ _ri.style.display='block'; _ri.innerHTML = '↩️ Sales Return ('+_R.n+'): <b>-'+retFmt(_R.amt)+'</b> · Profit: <b>-'+retFmt(_R.profit)+'</b> <span style="opacity:.7">(Sale ane Profit ma thi ochha karya)</span>'; }
+    else { _ri.style.display='none'; _ri.innerHTML=''; }
+  }
 
   document.getElementById('day-sale').textContent   = '₹'+sale.toFixed(0);
   document.getElementById('day-profit').textContent = '₹'+profit.toFixed(0);
@@ -6445,7 +6470,7 @@ function renderDailyReport(){
   document.getElementById('day-gst').textContent    = '₹'+gst.toFixed(0);
   if(!S._advLoaded){ S._advLoaded=true; loadAdvanceBills().then(()=>renderDailyReport()); }
   try{
-    const _adv=(S.advanceBills||[]).filter(a=>!a.branch_id||parseInt(a.branch_id)===parseInt(S.activeBranchId||1));
+    const _adv=(S.advanceBills||[]).filter(a=>(!a.branch_id||parseInt(a.branch_id)===parseInt(S.activeBranchId||1)) && !a.exclude_from_register);
     const _sum=arr=>arr.reduce((s,a)=>s+parseFloat(a.advance_amount||0),0);
     const _recv=_adv.filter(a=>inRange(a.bill_date));
     const _ref=_adv.filter(a=>a.status==='advance_refunded'&&inRange(a.advance_settled_date));
@@ -6757,8 +6782,10 @@ async function saveAllMissingCosts(){
 
 function renderSummaryReport(){
   const RI = rptInvoices();
-  const total  = RI.reduce((s,i)=>s+parseFloat(i.total||0),0);
-  const profit = RI.reduce((s,i)=>s+parseFloat(i.profit||0),0);
+  if(retNeed()) retLoad().then(()=>renderSummaryReport());
+  const _retS = retSum(retInCoverage([S.activeBranchId||1]));
+  const total  = RI.reduce((s,i)=>s+parseFloat(i.total||0),0) - _retS.amt;
+  const profit = RI.reduce((s,i)=>s+parseFloat(i.profit||0),0) - _retS.profit;
   const gst    = RI.reduce((s,i)=>s+parseFloat(i.gst||0),0);
   const margin = total>0?((profit/total)*100).toFixed(1):0;
   document.getElementById('r-rev').textContent   = '₹'+total.toFixed(0);
@@ -6876,6 +6903,18 @@ function renderDatewiseSummary(){
     dayMap[nd].disc    += parseFloat(inv.discount||0);
     dayMap[nd].gst     += parseFloat(inv.gst||0);
     dayMap[nd].profit  += parseFloat(inv.profit||0);
+  });
+
+  // Sales Return: e divas na revenue/profit ma thi minus
+  if(retNeed()) retLoad().then(()=>renderDatewiseSummary());
+  retFor('0000-01-01','9999-12-31',[S.activeBranchId||1]).forEach(r=>{
+    const iso = retIso(r);
+    if(val && iso.slice(0,7)!==val) return;
+    const pr_ = iso.split('-');
+    const nd_ = parseInt(pr_[2])+'/'+parseInt(pr_[1])+'/'+pr_[0];
+    if(!dayMap[nd_]) dayMap[nd_]={bills:0,revenue:0,disc:0,gst:0,profit:0};
+    dayMap[nd_].revenue -= parseFloat(r.total||0);
+    dayMap[nd_].profit  -= parseFloat(r.profit||0);
   });
 
   // Sort by date descending
@@ -7242,7 +7281,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Dashboard na chhella ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v92';
+const APP_VERSION = 'v1';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
@@ -7486,6 +7525,14 @@ function vbInit(){
 function vbUpdateInvInfo(){
   // EDIT MODE: juno bill number ane juni date j rehva do (counter / aaj ni date thi overwrite na karo)
   if(S.editingInvoiceId){ vbUpdateTime(); return; }
+  if(window._vbReturn){
+    const _bR = parseInt(S.activeBranchId||1);
+    const _mx = (S.returns||[]).filter(r=>parseInt(r.branch_id||1)===_bR).reduce((m,r)=>Math.max(m,parseInt(r.return_number)||0),0);
+    document.getElementById('vbInvNo').value = _mx+1;
+    const _bdR = document.getElementById('vbBillDate'); if(_bdR) _bdR.value = new Date().toISOString().split('T')[0];
+    vbUpdateTime();
+    return;
+  }
   const num = parseInt(S.settings.bill_counter)||1;
   document.getElementById('vbInvNo').value = num;
   const now = new Date();
@@ -8149,7 +8196,240 @@ function vbClear(){
   vbmGoStep(1, true);   // mobile: navo bill = pachho Step 1
 }
 
+// ===== SALES RETURN =====
+// Return alag table (sales_returns) ma save thay chhe: stock wapas vadhe, customer total ghate,
+// ane e divas na Revenue/Profit ma thi minus thay chhe (Reports, Dashboard, Daily Register).
+window._vbReturn = false;
+S.returns = [];
+S._retLoaded = false;
+let _retLoading = null;
+function retLoad(force){
+  if(S._retLoaded && !force) return Promise.resolve(S.returns);
+  if(_retLoading) return _retLoading;
+  _retLoading = (async()=>{
+    try{
+      const r = await api('sales_returns?order=id.desc&limit=3000');
+      S.returns = Array.isArray(r) ? r : ((r && r.sales_returns) || []);
+      S._retLoaded = true;
+    }catch(e){
+      console.warn('sales returns load failed:', e.message);
+      S._retFail = Date.now();
+    }
+    _retLoading = null;
+    return S.returns;
+  })();
+  return _retLoading;
+}
+function retNeed(){ return !S._retLoaded && !_retLoading && (Date.now()-(S._retFail||0) > 30000); }
+function retIso(r){ return String((r && r.return_date_parsed)||'').slice(0,10); }
+function retFor(from, to, ids){
+  from = String(from||'').slice(0,10); to = String(to||'').slice(0,10);
+  const set = ids ? ids.map(x=>parseInt(x)) : null;
+  return (S.returns||[]).filter(r=>{
+    const k = retIso(r);
+    if(!k || k<from || k>to) return false;
+    return !set || set.indexOf(parseInt(r.branch_id||1))>-1;
+  });
+}
+function retSum(list){
+  return (list||[]).reduce((t,r)=>{ t.n++; t.amt += parseFloat(r.total||0); t.profit += parseFloat(r.profit||0); return t; }, {n:0, amt:0, profit:0});
+}
+function retFmt(n){ return '₹'+Math.round(n).toLocaleString('en-IN'); }
+function retInCoverage(ids){
+  const cov = (typeof _covList==='function') ? _covList() : [['0000-01-01','9999-12-31']];
+  const out = [];
+  cov.forEach(iv=>retFor(iv[0], iv[1], ids).forEach(r=>out.push(r)));
+  return out;
+}
+function retNo(r){ return 'SR'+String((r&&r.return_number)||0).padStart(3,'0'); }
+
+function retMode(on){
+  on = !!on;
+  const changed = (window._vbReturn !== on);
+  window._vbReturn = on;
+  const b = document.getElementById('retBanner'); if(b) b.style.display = on ? 'flex' : 'none';
+  const sb = document.getElementById('vbSaveBtn'); if(sb && !window._vbSaving) sb.textContent = on ? '💾 Save Return' : '💾 Save';
+  const sp = document.getElementById('vbSplitBtn'); if(sp) sp.style.display = on ? 'none' : '';
+  const pt = document.getElementById('pageTitle');
+  if(pt){
+    if(on) pt.textContent = 'Sales Return';
+    else if(document.getElementById('page-billing')?.classList.contains('active')) pt.textContent = 'New Bill';
+  }
+  if(on){
+    if(S.editingInvoiceId){
+      S.editingInvoiceId=null; S.editingInvoiceBillNo=null; window._vbEditOrigInv=null;
+      const eb=document.getElementById('vbEditBanner'); if(eb) eb.style.display='none';
+    }
+    VB.split = null; try{ vbRenderSplitChip(); }catch(e){}
+    retLoad().then(()=>{ if(window._vbReturn) vbUpdateInvInfo(); });
+  }
+  // mode badalay tyare adhuri entry clear (return ni entry sale bill ma na jay)
+  if(changed){ try{ vbClear(); }catch(e){} }
+}
+function openSalesReturn(el){
+  window._retOpening = true;
+  try{ showPage('billing', el); } finally { window._retOpening = false; }
+  retMode(true);
+}
+
+function retAsInv(r){
+  return {
+    id:'r'+r.id, items:r.items||[], subtotal:r.subtotal, discount:r.discount, discount_pct:r.discount_pct,
+    gst:0, gst_rate:0, total:r.total, customer_name:r.customer_name, customer_id:r.customer_id,
+    phone:r.customer_phone||'', bill_code:retNo(r), bill_number:r.return_number,
+    bill_date:r.return_date||'', bill_time:r.return_time||'', payment_mode:r.payment_mode, note:r.note, _isReturn:true
+  };
+}
+function retWAText(r){
+  const inv = retAsInv(r);
+  const t = {sub:parseFloat(r.subtotal)||0, disc:parseFloat(r.discount_pct)||0, discAmt:parseFloat(r.discount)||0, gst:0, gstRate:0, grand:parseFloat(r.total)||0};
+  const m = buildVyaparMsg(inv.items, t, inv.customer_name||'Walk-in', inv.phone, inv.bill_code, inv.bill_date, inv.payment_mode, inv.note, '');
+  return m.replace('SALES BILL','SALES RETURN').replace('Bill No : ','Return No : ').replace(/Received/g,'Refund');
+}
+function retPrintId(id){
+  const r = (S.returns||[]).find(x=>String(x.id)===String(id));
+  if(!r){ toast('Return malyu nahi','error'); return; }
+  thermalPrint(retAsInv(r));
+}
+function retWAId(id){
+  const r = (S.returns||[]).find(x=>String(x.id)===String(id));
+  if(!r){ toast('Return malyu nahi','error'); return; }
+  const c = r.customer_id ? S.customers.find(x=>String(x.id)===String(r.customer_id)) : null;
+  const phone = r.customer_phone || (c && c.phone) || '';
+  sendToWA(phone, retWAText(r));
+}
+function retAfterSave(r){
+  const modal = document.getElementById('afterSaveModal');
+  const body = document.getElementById('afterSaveBody');
+  body.innerHTML = `
+    <div style="text-align:center;margin-bottom:20px">
+      <div style="font-size:36px;margin-bottom:8px">↩️</div>
+      <div style="font-family:'Syne',sans-serif;font-size:17px;font-weight:700;color:#fca5a5">Return #${retNo(r)} Saved!</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">${String(r.customer_name||'Walk-in').replace(/</g,'&lt;')} · ₹${parseFloat(r.total||0).toFixed(0)}</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <button class="btn btn-primary" style="width:100%;font-size:15px;padding:13px;font-weight:700" onclick="retPrintId(${r.id})">🖨️ Print Return</button>
+      <button class="btn" style="width:100%;font-size:15px;padding:13px;font-weight:700;background:#25D366;color:#fff" onclick="retWAId(${r.id})">💬 WhatsApp</button>
+      <button class="btn" style="width:100%;font-size:13px;padding:11px;background:var(--s2);color:var(--muted)" onclick="closeAfterSave()">✖ Done — Close</button>
+    </div>`;
+  modal.classList.add('open');
+}
+
+async function retOpenHistory(){
+  await retLoad(true);
+  const bid = parseInt(S.activeBranchId||1);
+  const list = (S.returns||[]).filter(r=>parseInt(r.branch_id||1)===bid).slice(0,150);
+  let ov = document.getElementById('retHistOverlay');
+  if(!ov){
+    ov = document.createElement('div');
+    ov.id = 'retHistOverlay';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center';
+    ov.addEventListener('click', e=>{ if(e.target===ov) ov.style.display='none'; });
+    document.body.appendChild(ov);
+  }
+  const esc = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const isMaster = (typeof currentUser!=='undefined') && currentUser && currentUser.role==='master';
+  const rowsHtml = list.length ? list.map(r=>`
+    <div style="padding:10px;background:var(--s2);border-radius:8px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-weight:700"><span>${retNo(r)} · ${esc(r.return_date||'')}</span><span style="color:#fca5a5">-₹${Math.round(parseFloat(r.total||0))}</span></div>
+      <div style="font-size:12px;color:var(--muted);margin:2px 0 6px">${esc(r.customer_name||'Walk-in')} · ${(r.items||[]).length} item · profit -₹${Math.round(parseFloat(r.profit||0))}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" onclick="retPrintId(${r.id})" style="padding:5px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;cursor:pointer">🖨️ Print</button>
+        <button type="button" onclick="retWAId(${r.id})" style="padding:5px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;cursor:pointer">💬 WhatsApp</button>
+        ${isMaster?`<button type="button" onclick="retDelete(${r.id})" style="padding:5px 10px;background:rgba(239,68,68,.15);border:1px solid #ef4444;border-radius:6px;color:#fca5a5;font-size:12px;cursor:pointer">🗑 Delete</button>`:''}
+      </div>
+    </div>`).join('') : '<div style="text-align:center;padding:24px;color:var(--muted)">Haju koi sales return nathi</div>';
+  ov.innerHTML = `<div style="width:100%;max-width:560px;max-height:85vh;overflow-y:auto;background:var(--bg);border-radius:14px 14px 0 0;padding:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><strong style="font-size:15px">↩️ Return History</strong>
+    <button type="button" onclick="document.getElementById('retHistOverlay').style.display='none'" style="padding:5px 10px;background:var(--s2);border:1px solid var(--border);border-radius:6px;color:var(--text);cursor:pointer">✖</button></div>${rowsHtml}</div>`;
+  ov.style.display = 'flex';
+}
+async function retDelete(id){
+  const r = (S.returns||[]).find(x=>String(x.id)===String(id));
+  if(!r) return;
+  if(!confirm('Return '+retNo(r)+' (₹'+Math.round(parseFloat(r.total||0))+') delete karvu? Stock ane customer total pachha ulta thashe.')) return;
+  try{
+    await api('sales_returns/'+id,'DELETE');
+    (r.items||[]).forEach(it=>{ const p=S.products.find(x=>x.id===it.pid); if(p) p.stock=(parseInt(p.stock)||0)-(parseInt(it.qty)||1); });
+    if(r.customer_id){ const c=S.customers.find(x=>String(x.id)===String(r.customer_id)); if(c) c.total_purchase=(parseFloat(c.total_purchase)||0)+parseFloat(r.total||0); }
+    await retLoad(true);
+    saveOffline(); updateDash();
+    toast('🗑 Return delete thayu','success');
+    retOpenHistory();
+  }catch(e){ toast('Delete error: '+e.message,'error'); }
+}
+
+async function vbSaveReturn(){
+  if(window._vbSaving) return;
+  window._vbSaving = true;
+  const saveBtn = document.getElementById('vbSaveBtn');
+  if(saveBtn){ saveBtn.disabled=true; saveBtn.textContent='⏳ Saving...'; }
+  try{
+    const validRows = VB.rows.filter(r=>r.itemName && parseFloat(r.price)>0);
+    if(!validRows.length){ toast('Ek pan item add karo!','error'); return; }
+    const custName = document.getElementById('vbCustName').value.trim() || 'Walk-in';
+    const phone = document.getElementById('vbPhone').value.trim();
+    const note = document.getElementById('vbNote').value.trim();
+    const payMode = vbGetPayMode();
+    let custId = parseInt(document.getElementById('vbCustId').value)||null;
+    if(custId){
+      const sc = S.customers.find(c=>String(c.id)===String(custId));
+      if(sc){
+        const nameChanged  = custName!=='Walk-in' && (sc.name||'').trim().toLowerCase() !== custName.toLowerCase();
+        const phoneChanged = !!(phone && sc.phone && String(sc.phone).trim() !== phone);
+        if(nameChanged || phoneChanged) custId = null;
+      }
+    }
+    if(!custId && phone){ const ex = S.customers.find(c=>c.phone===phone); if(ex) custId = ex.id; }
+    const subtotal = VB.rows.reduce((t,r)=>t+(r.amount||0),0);
+    const discPct = parseFloat(document.getElementById('vbDiscPct').value)||0;
+    const discAmt = subtotal * discPct / 100;
+    const afterDisc = subtotal - discAmt;
+    const roundOff = document.getElementById('vbRoundOff').checked;
+    const grand = roundOff ? Math.round(afterDisc) : afterDisc;
+    const items = validRows.map(r=>({
+      pid: r.pid||null, name: r.itemName, qty: parseFloat(r.qty)||1,
+      price: parseFloat(r.price)||0, cost: r.cost||0, total: r.amount||0, unit: r.unit
+    }));
+    const profit = calcItemsProfit(items, afterDisc, subtotal);
+    if(!confirm('↩️ Sales Return ₹'+Math.round(grand)+' save karvu? Stock wapas vadhse ane aaj na sale/profit ma thi minus thashe.')) return;
+    const bdEl = document.getElementById('vbBillDate');
+    const iso = (bdEl && bdEl.value) ? bdEl.value : todayStr();
+    const dp = iso.split('-');
+    const cObj = custId ? S.customers.find(c=>String(c.id)===String(custId)) : null;
+    const payload = {
+      branch_id: S.activeBranchId || 1, customer_id: custId, customer_name: custName,
+      customer_phone: phone || (cObj && cObj.phone) || null, payment_mode: payMode,
+      items, subtotal, discount: discAmt, discount_pct: discPct, total: grand, profit, note,
+      return_date: dp[2]+'/'+dp[1]+'/'+dp[0], return_date_parsed: iso,
+      return_time: new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true})
+    };
+    setSyncStatus('syncing');
+    const saved = await api('sales_returns','POST',payload);
+    const row = Array.isArray(saved) ? saved[0] : saved;
+    if(!row || !row.id) throw new Error('Return save na thayu');
+    S.returns = S.returns || [];
+    S.returns.unshift(row);
+    items.forEach(it=>{ const p=S.products.find(x=>x.id===it.pid); if(p) p.stock=(parseInt(p.stock)||0)+(parseInt(it.qty)||1); });
+    if(custId && cObj){ cObj.total_purchase=(parseFloat(cObj.total_purchase)||0)-grand; }
+    setSyncStatus('online');
+    saveOffline(); updateDash();
+    try{ renderProds(); }catch(e){}
+    try{ renderCusts(); }catch(e){}
+    vbClear();
+    toast('↩️ Return '+retNo(row)+' saved!','success');
+    retAfterSave(row);
+  }catch(e){
+    setSyncStatus('offline');
+    toast('Return save error: '+e.message,'error');
+  }finally{
+    window._vbSaving = false;
+    if(saveBtn){ saveBtn.disabled=false; saveBtn.textContent = window._vbReturn ? '💾 Save Return' : '💾 Save'; }
+  }
+}
+
 async function vbSave(){
+  if(window._vbReturn){ return vbSaveReturn(); }
   if(window._vbSaving){ return; } // double save rokva
   window._vbSaving = true;
   const saveBtn = document.getElementById('vbSaveBtn');
@@ -8667,7 +8947,7 @@ function saveAdvanceOffline(){
 async function loadAdvanceBills(){
   try{
     const sts=['advance','advance_closed','advance_refunded','advance_forfeited'];
-    const parts=await Promise.all(sts.map(s=>api('invoices?status=eq.'+s+'&order=created_at.desc&limit=500&incl_adv=1','GET').catch(()=>null)));
+    const parts=await Promise.all(sts.map(s=>api('invoices?status=eq.'+s+'&order=created_at.desc&limit=500&incl_adv=1&incl_excl=1','GET').catch(()=>null)));
     if(parts.every(p=>p===null)) throw new Error('adv load failed');
     const all=[];
     parts.forEach(p=>{ const arr=p&&p.invoices?p.invoices:(Array.isArray(p)?p:[]); arr.forEach(x=>all.push(x)); });
@@ -9428,11 +9708,15 @@ async function loadDailyRegister(){
     const inv1 = (r1.invoices||r1||[]).filter(matchDate);
     const inv2 = (r2.invoices||r2||[]).filter(matchDate);
 
-    DR.b1Total  = inv1.reduce((s,i)=>s+parseFloat(i.total||0),0);
-    DR.b1Profit = inv1.reduce((s,i)=>s+parseFloat(i.profit||0),0);
+    // Sales Return: e divas na sale ane profit ma thi minus
+    await retLoad();
+    const _rt1 = retSum(retFor(date, date, [b1Id])), _rt2 = retSum(retFor(date, date, [b2Id]));
+    DR.retAmt = _rt1.amt + _rt2.amt; DR.retN = _rt1.n + _rt2.n; DR.retProfit = _rt1.profit + _rt2.profit;
+    DR.b1Total  = inv1.reduce((s,i)=>s+parseFloat(i.total||0),0) - _rt1.amt;
+    DR.b1Profit = inv1.reduce((s,i)=>s+parseFloat(i.profit||0),0) - _rt1.profit;
     DR.b1Bills  = inv1.length;
-    DR.b2Total  = inv2.reduce((s,i)=>s+parseFloat(i.total||0),0);
-    DR.b2Profit = inv2.reduce((s,i)=>s+parseFloat(i.profit||0),0);
+    DR.b2Total  = inv2.reduce((s,i)=>s+parseFloat(i.total||0),0) - _rt2.amt;
+    DR.b2Profit = inv2.reduce((s,i)=>s+parseFloat(i.profit||0),0) - _rt2.profit;
     DR.b2Bills  = inv2.length;
     DR.b1Exch   = inv1.reduce((t,i)=>t+invExchange(i),0);
     DR.b2Exch   = inv2.reduce((t,i)=>t+invExchange(i),0);
@@ -9447,6 +9731,11 @@ async function loadDailyRegister(){
     document.getElementById('drB1Profit').textContent = drFmt(DR.b1Profit);
     document.getElementById('drB2Profit').textContent = drFmt(DR.b2Profit);
     document.getElementById('drTotalSale').textContent= drFmt(DR.b1Total+DR.b2Total);
+    const _drr = document.getElementById('drRetInfo');
+    if(_drr){
+      if(DR.retN>0){ _drr.style.display='block'; _drr.innerHTML = '↩️ Sales Return ('+DR.retN+'): <b>-'+drFmt(DR.retAmt)+'</b> · Profit: <b>-'+drFmt(DR.retProfit)+'</b> (upar na Sale/Profit ma thi ochha thaya)'; }
+      else { _drr.style.display='none'; _drr.innerHTML=''; }
+    }
 
     // Fetch saved register data for this date
     const saved = await api(`daily?date=${date}`).catch(()=>null);
@@ -9504,6 +9793,7 @@ function drAddDays(ds, n){
 }
 
 async function drExpectedOpening(date, r1, r2){
+  await retLoad();
   const from = drAddDays(date,-90), to = drAddDays(date,-1);
   const [recsRaw, expsRaw] = await Promise.all([
     api(`daily?date_gte=${from}&date_lte=${to}`).catch(()=>[]),
@@ -9534,6 +9824,11 @@ async function drExpectedOpening(date, r1, r2){
     sales[k] = (sales[k]||0) + parseFloat(inv.total||0);
     exch[k]  = (exch[k]||0) + invExchange(inv);
   });
+  { const _b1r = parseInt(document.getElementById('drBranch1Id')?.value||1);
+    (S.returns||[]).forEach(rt=>{
+      const k = retIso(rt); if(!k) return;
+      if(parseInt(rt.branch_id)===_b1r || parseInt(rt.branch_id)===drB2IdFor(k)) sales[k] = (sales[k]||0) - parseFloat(rt.total||0);
+    }); }
   const expC = {}, expB = {};
   exps.forEach(e=>{
     const k = String(e.date).slice(0,10);
@@ -9872,7 +10167,7 @@ Op.Bank: ${fmt(opBank)}
 Cash Sale ${drB1NameFor(date)}: ${fmt(cashB1)}
 Cash Sale ${drB2NameFor(date)}: ${fmt(cashB2)}
 Bank Sale: ${fmt(totalBank)}${totalEx>0?'\nJewellery Exchange: '+fmt(totalEx):''}
-Total Sale: ${fmt(totalSale)}
+Total Sale: ${fmt(totalSale)}${(DR.retAmt||0)>0?'\nSales Return: '+fmt(DR.retAmt):''}
 Stock Purchase: ${fmt(stockTotal)}${drNoteLines(stockRows)}
 Expenses: ${fmt(spendTotal)}${drNoteLines(spendRows)}
 ${drB1NameFor(date)} Profit: ${fmt(pf.b1)}
@@ -9920,8 +10215,12 @@ async function loadMonthlySummary(){
     const inv1 = filterMonth(r1);
     const inv2 = filterMonth(r2);
 
-    const b1Total  = inv1.reduce((s,i)=>s+parseFloat(i.total||0),0);
-    const b2Total  = inv2.reduce((s,i)=>s+parseFloat(i.total||0),0);
+    await retLoad();
+    const _mkey = `${year}-${mm}`;
+    const _rm1 = retFor(_mkey+'-01', _mkey+'-31', [b1Id]), _rm2 = retFor(_mkey+'-01', _mkey+'-31', [b2Id]);
+    const _rs1 = retSum(_rm1), _rs2 = retSum(_rm2);
+    const b1Total  = inv1.reduce((s,i)=>s+parseFloat(i.total||0),0) - _rs1.amt;
+    const b2Total  = inv2.reduce((s,i)=>s+parseFloat(i.total||0),0) - _rs2.amt;
 
     // Fetch all expenses for this month — ONE call with range
     const firstDate = `${year}-${mm}-01`;
@@ -9953,6 +10252,8 @@ async function loadMonthlySummary(){
       return m;
     };
     const act1 = dayProfit(inv1), act2 = dayProfit(inv2);
+    _rm1.forEach(r=>{ const d=parseInt(retIso(r).split('-')[2]); act1[d]=(act1[d]||0)-parseFloat(r.profit||0); });
+    _rm2.forEach(r=>{ const d=parseInt(retIso(r).split('-')[2]); act2[d]=(act2[d]||0)-parseFloat(r.profit||0); });
     const recByDay = {};
     (Array.isArray(dailyRecs)?dailyRecs:[]).forEach(r=>{
       recByDay[parseInt((r.date||'').split('-')[2])] = r;
@@ -9991,7 +10292,7 @@ async function loadMonthlySummary(){
     DR_MONTHLY = {
       month, year, daysInMonth, mm, b2Name: drB2NameFor(`${year}-${mm}-01`),
       b1Total, b1Profit, b2Total, b2Profit,
-      totalSale, totalBank, cashB1, cashB2, totalExch,
+      totalSale, totalBank, cashB1, cashB2, totalExch, retAmt:(_rs1.amt+_rs2.amt), retN:(_rs1.n+_rs2.n),
       opCash, opBank, clCash, clBank,
       totalExp, totalExpCash, totalExpBank,
       totalProfit, expOnlyTotal, stockTotal, netProfit,
@@ -10004,6 +10305,7 @@ async function loadMonthlySummary(){
     resultEl.innerHTML = `
       <div style="text-align:left;font-size:13px;line-height:2">
         <div>📦 Total Sale: <strong>${fmt(totalSale)}</strong></div>
+        ${(_rs1.n+_rs2.n)>0?`<div>↩️ Sales Return (${_rs1.n+_rs2.n}): <strong style="color:#f87171">${fmt(_rs1.amt+_rs2.amt)}</strong></div>`:''}
         ${totalExch>0?`<div>🔁 Jewellery Exchange: <strong style="color:#f97316">${fmt(totalExch)}</strong></div>`:''}
         <div>💰 ${drB1NameFor(`${year}-${mm}-01`)} Profit: <strong style="color:#34d399">${fmt(b1Profit)}</strong> | ${drB2NameFor(`${year}-${mm}-01`)}: <strong style="color:#34d399">${fmt(b2Profit)}</strong></div>
         <div>💚 Total Profit: <strong style="color:#34d399">${fmt(totalProfit)}</strong></div>
@@ -10037,7 +10339,7 @@ Op.Bank: ${fmt(m.opBank)}
 Cash Sale ${drB1NameFor(`${m.year}-${m.mm}-01`)}: ${fmt(m.cashB1)}
 Cash Sale ${m.b2Name}: ${fmt(m.cashB2)}
 Bank Sale: ${fmt(m.totalBank)}${m.totalExch>0?'\nJewellery Exchange: '+fmt(m.totalExch):''}
-Total Sale: ${fmt(m.totalSale)}
+Total Sale: ${fmt(m.totalSale)}${(m.retAmt||0)>0?'\nSales Return: '+fmt(m.retAmt):''}
 ${drB1NameFor(`${m.year}-${m.mm}-01`)} Profit: ${fmt(m.b1Profit)}
 ${m.b2Name} Profit: ${fmt(m.b2Profit)}
 Total Profit: ${fmt(m.totalProfit)}
@@ -10202,6 +10504,25 @@ async function drFullReport(){
       const gb = isB1 ? gE : gN;
       gb.n++; gb.t+=t; gb.p+=p;
     });
+    // Sales Return: range ma aavta returns minus
+    await retLoad();
+    let retLine = '';
+    { let rn=0, ra=0, rp=0;
+      (S.returns||[]).forEach(rt=>{
+        const k = retIso(rt); if(!k || k<from || k>to) return;
+        const bidr = parseInt(rt.branch_id);
+        const isB1r = (bidr===b1Id);
+        const isNr = (k>=DR_B2_CUTOFF) ? (bidr===DR_B2_NEW_ID) : (bidr===b2Old);
+        if(!isB1r && !isNr) return;
+        const t_ = parseFloat(rt.total||0), p_ = parseFloat(rt.profit||0);
+        rn++; ra+=t_; rp+=p_;
+        rev-=t_; pr-=p_;
+        const gb_ = isB1r ? gE : gN; gb_.t-=t_; gb_.p-=p_;
+        const bn_ = isB1r ? drB1NameFor(k) : drB2NameFor(k);
+        const g_ = byBranch[bn_] || (byBranch[bn_] = {n:0,t:0,p:0}); g_.t-=t_; g_.p-=p_;
+      });
+      if(rn>0) retLine = `<div style="margin-bottom:10px;padding:8px 10px;background:rgba(239,68,68,0.10);border:1px solid rgba(239,68,68,0.30);border-radius:8px;font-size:12px;color:#fca5a5">↩️ Sales Return (${rn}): <b>-${drFmt(ra)}</b> · Profit: <b>-${drFmt(rp)}</b> (upar na Revenue/Profit ma thi ochha thaya)</div>`;
+    }
     const margin = rev>0 ? ((pr/rev)*100).toFixed(1) : '0.0';
     const multiDay = from !== to;
     const card = (cls, lbl, val, sub) => `<div class="stat-card ${cls}"><div class="stat-label">${lbl}</div><div class="stat-value">${val}</div>${sub?`<div class="stat-sub">${sub}</div>`:''}</div>`;
@@ -10230,7 +10551,7 @@ async function drFullReport(){
       </tr>`;
     }).join('') : '<tr><td colspan="3" class="empty">Aa date ma koi bill nathi</td></tr>';
     const cutNote = maybeCut ? '<div style="margin-bottom:8px;padding:8px 10px;background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.3);border-radius:8px;color:var(--yellow)">⚠️ Range bahu moti chhe - juna bills aavya nathi. Nani range select karo.</div>' : '';
-    body.innerHTML = cutNote + stats + brBox
+    body.innerHTML = cutNote + stats + retLine + brBox
       + `<div style="font-weight:700;margin:6px 0">🧾 Bills (${n}) — badha bills, exclude pan sathe</div>`
       + `<div class="tbl-wrap"><table><thead><tr><th>Bill# / Customer</th><th>Payment</th><th style="text-align:right">Amount / Profit</th></tr></thead><tbody>${trs}</tbody></table></div>`;
   }catch(e){
