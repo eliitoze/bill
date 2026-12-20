@@ -1216,7 +1216,7 @@ input:checked + .vb-slider:before { transform: translateX(16px); }
           <div class="vb-inv-info">
             <div class="vb-inv-row">
               <span class="vb-inv-label">Invoice Number</span>
-              <input id="vbInvNo" type="number" 
+              <input id="vbInvNo" type="text" inputmode="text" autocomplete="off" 
                 style="width:90px;padding:3px 6px;background:var(--s2);border:1px solid var(--border);border-radius:5px;color:var(--accent);font-family:'DM Mono',sans-serif;font-size:16px;font-weight:800;text-align:right;outline:none"
                 title="Manual bill number nakhi shakay"
                 onchange="vbInvNoChanged(this.value)">
@@ -1430,7 +1430,7 @@ input:checked + .vb-slider:before { transform: translateX(16px); }
       <div class="card">
         <div class="tbl-wrap">
           <table>
-            <thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Address</th><th>Total Spent</th><th>Action</th></tr></thead>
+            <thead><tr><th>#</th><th id="custNameTh" style="user-select:none;-webkit-user-select:none">Name</th><th>Phone</th><th>Address</th><th>Total Spent</th><th>Action</th></tr></thead>
             <tbody id="custTable"></tbody>
           </table>
         </div>
@@ -2423,6 +2423,7 @@ const api = async (endpoint, method='GET', body=null, extraHeaders={}, signal=nu
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${_workerToken}`,
+        ...((_incExcl && ownerOk()) ? {'X-Owner-Token': S.ownerTok} : {}),
         ...extraHeaders
       }
     };
@@ -2896,6 +2897,7 @@ async function changeMyPassword(){
 
 // ── LOGOUT ──
 function doLogout(){
+  S.ownerTok=null; S.ownerTokExp=0; S.custRevealUntil=0;
   liveClose();
   currentUser = null;
   _workerToken = null;
@@ -3223,6 +3225,7 @@ function setSyncStatus(status){
 
 function applySettings(){
   const s = S.settings;
+  delete s.profit_pin;   // PIN have device par rakhatu nathi
   document.getElementById('shopSubtitle').textContent = s.shop_name||'Eliitoze Jewelz';
   document.getElementById('sName').value = s.shop_name||'';
   document.getElementById('sPhone').value = s.phone||'';
@@ -3402,9 +3405,14 @@ function pinKey(k){
   pinEntry += k;
   document.getElementById('pinDisplay').textContent = '●'.repeat(pinEntry.length).padEnd(4,'_').split('').join(' ');
   if(pinEntry.length===4){
-    setTimeout(()=>{
-      const correctPin = S.settings.profit_pin || '0208';
-      if(pinEntry === correctPin){
+    setTimeout(async ()=>{
+      // PIN have Worker ma verify thay chhe (client ne PIN kyarey male nahi)
+      let _pinOk = false;
+      try{
+        const _r = await api('owner/unlock','POST',{pin:pinEntry});
+        if(_r && _r.ok && _r.token){ S.ownerTok=_r.token; S.ownerTokExp=Date.now()+(parseInt(_r.ttl)||3600)*1000-30000; _pinOk=true; }
+      }catch(e){ _pinOk=false; }
+      if(_pinOk){
         closeM('pinModal'); pinEntry='';
         if(S.pinTarget==='reports'){
           showPage('reports', document.querySelector('.nav-reports'));
@@ -3415,6 +3423,12 @@ function pinKey(k){
           window._drOpen = true;
           showPage('daily', null);
           loadDailyRegister();
+        } else if(S.pinTarget==='custreveal'){
+          S.custRevealUntil = S.ownerTokExp;   // Customers menu: hidden bills pan dekhase (chup-chap)
+        } else if(S.pinTarget==='setpin'){
+          savePIN();
+        } else if(String(S.pinTarget).indexOf('hide:')===0){
+          toggleExcludeRegister(parseInt(String(S.pinTarget).slice(5)));
         }
       } else {
         pinEntry='';
@@ -3436,20 +3450,38 @@ document.addEventListener('keydown', function(e){
 });
 // ===== BILL CODE (Branch 1 + North Star: random alphanumeric bill_code, baki branches: serial) =====
 function billLbl(inv){
+  // App ma batavvano nambar: serial_no (hidden bill: NS-n / E-n — fakt owner ne dekhay). Print nambar nahi.
   if(!inv) return '';
-  return inv.bill_code ? String(inv.bill_code) : String(inv.bill_number==null ? '' : inv.bill_number).padStart(4,'0');
+  if(inv.exclude_from_register && inv.hidden_no!=null) return (parseInt(inv.branch_id)===4?'NS-':'E-')+inv.hidden_no;
+  if(inv.serial_no!=null) return String(inv.serial_no).padStart(4,'0');
+  return String(inv.bill_number==null ? '' : inv.bill_number).padStart(4,'0');
 }
-// Worker POST response ma bill_code na aave to DB thi fakt id+bill_code mangavi lo (Branch 1 + North Star)
-async function ensureBillCode(inv){
-  try{
-    if(inv && inv.id && !inv.bill_code && [1,DR_B2_NEW_ID].includes(parseInt(inv.branch_id||S.activeBranchId||1))){
-      const r = await api('invoices?select=id,bill_code&id=eq.'+inv.id+'&incl_excl=1');
-      const row = Array.isArray(r) ? r[0] : null;
-      if(row && row.bill_code) inv.bill_code = row.bill_code;
-    }
-  }catch(e){ console.warn('bill_code fetch failed:', e.message); }
-  return inv;
+// Customer ne chhapelo/aapelo asli nambar (print / WhatsApp / PDF)
+function billPrintLbl(inv){
+  if(!inv) return '';
+  const n = (inv.print_no!=null) ? inv.print_no : inv.bill_number;
+  return String(n==null ? '' : n).padStart(4,'0');
 }
+function billSerialPlain(inv){
+  if(!inv) return '';
+  if(inv.exclude_from_register && inv.hidden_no!=null) return billLbl(inv);
+  return String(inv.serial_no!=null ? inv.serial_no : (inv.bill_number==null?'':inv.bill_number));
+}
+function billPrintPlain(inv){
+  if(!inv) return '';
+  return String(inv.print_no!=null ? inv.print_no : (inv.bill_number==null?'':inv.bill_number));
+}
+// Search: serial_no, original (print) nambar, juno unique code (legacy_code), NS-n/E-n
+function billSearchStr(inv){
+  if(!inv) return '';
+  const hl = (inv.hidden_no!=null) ? ((parseInt(inv.branch_id)===4?'NS-':'E-')+inv.hidden_no) : '';
+  return [billLbl(inv), inv.bill_number, inv.print_no, inv.serial_no, inv.legacy_code, inv.bill_code, hl]
+    .filter(x=>x!==undefined && x!==null && x!=='').join(' ').toLowerCase();
+}
+// Owner PIN pachhi Worker thi malelo owner token (memory ma j, 1 kalak)
+function ownerOk(){ return !!(S.ownerTok && S.ownerTokExp && Date.now() < S.ownerTokExp); }
+// Navi bill ma bill_code banta nathi — function rakhyu chhe jethi juna calls tute nahi
+async function ensureBillCode(inv){ return inv; }
 
 // ===== BILLING =====
 function updateBillNo(){
@@ -4727,7 +4759,7 @@ function buildBillHTMLForPDF(inv){
   const s = S.settings;
   const pm = {cash:'Cash',upi:'UPI',card:'Card',credit:'Credit'};
   const items = inv.items||[];
-  const billStr = '#'+billLbl(inv);
+  const billStr = '#'+billPrintLbl(inv);
   const terms = s.terms||'';
   return `
   <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#111;font-size:13px">
@@ -4822,7 +4854,7 @@ function exportBillPDF(invoiceId){
     };
   }
 
-  const billStr = billLbl(inv);
+  const billStr = billPrintLbl(inv);
   const html = `<!DOCTYPE html><html><head>
     <meta charset="utf-8">
     <title>Bill ${billStr}</title>
@@ -5157,7 +5189,7 @@ function filterItemBillRows(){
   const rows = (window._itemBillRows||[]).filter(r=>{
     if(!q) return true;
     const inv = r.inv;
-    const billNo = (billLbl(inv)+' '+inv.bill_number).toLowerCase();
+    const billNo = billSearchStr(inv);
     const name = (inv.customer_name||'').toLowerCase();
     const phone = (inv.customer_phone||'').toLowerCase();
     return billNo.includes(q) || name.includes(q) || phone.includes(q);
@@ -5598,9 +5630,12 @@ function openCustomerBills(custId){
   document.getElementById('custBillsModal').style.display='flex';
 
   // v83: fakt aa customer na bills server thi (nana ane sacha) — badha 10,000 nahi
+  // Hidden bills fakt tyare j jyare Name header par 5 vaar click + owner PIN thayo hoy
+  const _custReveal = !!(S.custRevealUntil && Date.now()<S.custRevealUntil && ownerOk());
   api('invoices?order=id.desc&customer_id=eq.'+custId+'&limit=2000&incl_excl=1').catch(()=>null).then(rows=>{
     if(Array.isArray(rows)) _addRowsToReport(rows.filter(r=>!r.exclude_from_register));
     const bills = (Array.isArray(rows) ? rows : rptInvoices().filter(inv=>inv.customer_id===custId))
+      .filter(inv=>_custReveal || !inv.exclude_from_register)
       .sort((a,b)=>(b.id||0)-(a.id||0));
     const totalAmt = bills.reduce((s,i)=>s+parseFloat(i.total||0),0);
     document.getElementById('custBillsSummary').innerHTML = `
@@ -5617,7 +5652,7 @@ function filterCustBillRows(){
   const q = (document.getElementById('custBillsSearch')?.value||'').toLowerCase().trim();
   const rows = (window._custBillRows||[]).filter(inv=>{
     if(!q) return true;
-    const billNo = (billLbl(inv)+' '+inv.bill_number).toLowerCase();
+    const billNo = billSearchStr(inv);
     const itemMatch = (inv.items||[]).some(it=>(it.name||'').toLowerCase().includes(q));
     return billNo.includes(q) || itemMatch;
   });
@@ -5819,7 +5854,7 @@ function renderInvs(){
   // Search filter — Bill#, Customer name, Mobile, Item name
   if(q){
     filtered = filtered.filter(inv=>{
-      const billNo = (billLbl(inv)+' '+inv.bill_number).toLowerCase();
+      const billNo = billSearchStr(inv);
       const name   = (inv.customer_name||'').toLowerCase();
       const cust   = inv.customer_id ? S.customers.find(c=>c.id===inv.customer_id) : null;
       const phone  = (inv.customer_phone || cust?.phone || '').toLowerCase();
@@ -7163,16 +7198,16 @@ async function savePIN(){
   const cp=document.getElementById('sConfPIN').value;
   if(np.length!==4||!/^\d{4}$/.test(np)){ toast('PIN must be 4 digits!','error'); return; }
   if(np!==cp){ toast('PINs do not match!','error'); return; }
-  // Save locally first
-  S.settings.profit_pin=np; saveOffline();
-  document.getElementById('sNewPIN').value='';
-  document.getElementById('sConfPIN').value='';
+  // PIN badalva mate pehla owner PIN joiye (Worker verify kare chhe)
+  if(!ownerOk()){ askPIN('setpin'); return; }
   try{
     const pinBid = S.activeBranchId||1;
     await api('settings','POST',{ settings:[{key:'profit_pin', value:np}], branch_id: pinBid });
+    document.getElementById('sNewPIN').value='';
+    document.getElementById('sConfPIN').value='';
     toast('✅ PIN updated!','success');
   } catch(e){
-    toast('✅ PIN saved locally','success');
+    toast('PIN save na thayo: '+e.message,'error');
   }
 }
 
@@ -7285,7 +7320,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Dashboard na chhella ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v2';
+const APP_VERSION = 'v3';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
@@ -7301,6 +7336,17 @@ document.addEventListener('DOMContentLoaded', ()=>{
       clearTimeout(_tapT);
       _tapT = setTimeout(()=>{ _tapN = 0; }, 1500);
       if(_tapN >= 5){ _tapN = 0; clearTimeout(_tapT); askPIN('daily'); }
+    });
+  }
+});
+document.addEventListener('DOMContentLoaded', ()=>{
+  // Hidden entry: Customers > Name header par 5 vaar jhadpi click -> PIN -> hidden bills pan dekhay
+  const th = document.getElementById('custNameTh');
+  if(th){
+    let _n = 0, _t = null;
+    th.addEventListener('click', ()=>{
+      _n++; clearTimeout(_t); _t = setTimeout(()=>{ _n = 0; }, 1500);
+      if(_n >= 5){ _n = 0; clearTimeout(_t); askPIN('custreveal'); }
     });
   }
 });
@@ -8527,6 +8573,9 @@ async function vbSave(){
   const autoBillNum = parseInt(S.settings.bill_counter)||1;
   const billNum = window._manualBillNum || autoBillNum;
   window._manualBillNum = null; // reset after use
+  // Bill number ma 'NS' (North Star) / 'E' (Eliitoze) lakhyu hoy to server bill hidden banave chhe (kai j batavatu nathi)
+  const _fv = String((document.getElementById('vbInvNo')||{}).value||'').trim().toUpperCase();
+  const _hideTag = (!S.editingInvoiceId && (_fv==='NS' || _fv==='E')) ? _fv : null;
 
   await vbAutoSaveNewItems(validRows);
   const items = validRows.map(r=>({
@@ -8564,7 +8613,8 @@ async function vbSave(){
     note, bill_date: billDate,
     bill_time: billTime,
     status:'paid', branch_id: S.activeBranchId || 1,
-    public_token: vbToken
+    public_token: vbToken,
+    hide_tag: _hideTag || undefined
   };
   // Phone sirf local use mate — DB column nathi, inv ma rakho WhatsApp mate
   inv._localPhone = custPhoneForInv;
@@ -8627,10 +8677,13 @@ async function vbSave(){
     // DB ne clean object moklo — _localPhone column exist nathi Supabase ma
     const { _localPhone: _lp, ...invForDB } = inv;
     const saved = await api('invoices','POST',invForDB);
+    const _hid = !!(saved&&saved[0]&&saved[0].exclude_from_register);
     if(saved&&saved[0]){
       await ensureBillCode(saved[0]);
-      S.invoices.unshift(saved[0]);
-      if(S.reportInvoices) S.reportInvoices.unshift(saved[0]);
+      if(!_hid){
+        S.invoices.unshift(saved[0]);
+        if(S.reportInvoices) S.reportInvoices.unshift(saved[0]);
+      }
       // Worker thi actual saved bill_number use karo (Worker authoritative chhe)
       if(saved[0].bill_number){
         inv.bill_number = saved[0].bill_number;
@@ -8645,7 +8698,7 @@ async function vbSave(){
     }
     if(custId){
       const cust = S.customers.find(c=>c.id===custId);
-      if(cust){ cust.total_purchase=(parseFloat(cust.total_purchase)||0)+grand; }
+      if(cust && !_hid){ cust.total_purchase=(parseFloat(cust.total_purchase)||0)+grand; }
     }
     const newCounter = billNum+1;
     S.settings.bill_counter = String(newCounter);
@@ -10424,19 +10477,20 @@ async function drExpensePDF(){
 async function toggleExcludeRegister(invId){
   const inv = findInvAny(invId);
   if(!inv) return;
-  const newVal = !inv.exclude_from_register;
+  // Hide/unhide fakt owner PIN pachhi (Worker ma check). Koi popup/toast/warning nahi.
+  if(!ownerOk()){ askPIN('hide:'+invId); return; }
+  const hide = !inv.exclude_from_register;
   try{
-    await api(`invoices/${invId}`,'PATCH',{exclude_from_register: newVal});
-    inv.exclude_from_register = newVal;
-    if(newVal){
-      // Exclude karelo bill have kyay dekhayo nahi (fakt Daily Register > Full Report ma)
+    await api(`invoices/${invId}/hide`,'POST',{hide});
+    inv.exclude_from_register = hide;
+    if(hide){
       S.invoices = S.invoices.filter(x=>x.id!==invId);
       if(S.reportInvoices) S.reportInvoices = S.reportInvoices.filter(x=>x.id!==invId);
       saveOffline();
     }
+    await refreshDashInvoices().catch(()=>{});   // serial nambar sachu karva
     renderInvs(); updateDash();
-    toast(newVal ? '🚫 Register thi exclude karyu' : '✅ Register ma include karyu','success');
-  } catch(e){ toast('Error: '+e.message,'error'); }
+  } catch(e){ console.warn('hide failed:', e.message); }
 }
 
 // ===== DAILY REGISTER > FULL REPORT (exclude bills sathe actual) =====
@@ -10549,7 +10603,7 @@ async function drFullReport(){
       const ex = !!inv.exclude_from_register;
       const dShow = multiDay ? `<div style="font-size:10px;color:var(--muted)">${drEsc(inv.bill_date||'')}</div>` : '';
       return `<tr style="${ex?'opacity:0.75;background:rgba(239,68,68,0.06)':''}">
-        <td><strong style="font-family:'DM Mono',monospace">#${drEsc(billLbl(inv))}</strong>${ex?' 🚫':''}${dShow}<div class="fr-cust">${drEsc(inv.customer_name||'')}</div>${ex?`<button type="button" onclick="drIncludeBill(${inv.id})" style="margin-top:5px;padding:5px 9px;background:rgba(52,211,153,0.15);border:1px solid rgba(52,211,153,0.3);color:#34d399;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap">↩ Include</button>`:''}</td>
+        <td><strong style="font-family:'DM Mono',monospace">Serial ${drEsc(billSerialPlain(inv))} <span style="font-size:11px;font-weight:600;color:var(--muted)">(Print ${drEsc(billPrintPlain(inv))})</span></strong>${ex?' 🚫':''}${dShow}<div class="fr-cust">${drEsc(inv.customer_name||'')}</div>${ex?`<button type="button" onclick="drIncludeBill(${inv.id})" style="margin-top:5px;padding:5px 9px;background:rgba(52,211,153,0.15);border:1px solid rgba(52,211,153,0.3);color:#34d399;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap">↩ Include</button>`:''}</td>
         <td><span class="badge badge-yellow">${pm(inv)}</span></td>
         <td style="text-align:right"><div class="fr-amt">${drFmt(parseFloat(inv.total||0))}</div><div class="fr-prof">${drFmt(parseFloat(inv.profit||0))}</div></td>
       </tr>`;
@@ -10563,14 +10617,12 @@ async function drFullReport(){
   }
 }
 async function drIncludeBill(invId){
-  if(!confirm('Aa bill pachho badha reports ma ganvo?')) return;
   try{
-    await api(`invoices/${invId}`,'PATCH',{exclude_from_register: false});
-    toast('✅ Register ma include karyu','success');
+    await api(`invoices/${invId}/hide`,'POST',{hide:false});
     refreshDashInvoices().catch(()=>{});
     loadDailyRegister();
     drFullReport();
-  } catch(e){ toast('Error: '+e.message,'error'); }
+  } catch(e){ console.warn('include failed:', e.message); }
 }
 
 </script>
