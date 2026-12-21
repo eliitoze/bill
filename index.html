@@ -2708,6 +2708,7 @@ async function doLogin(){
     const branchId   = branchSel ? parseInt(branchSel.value) : 1;
     const branchName = branchSel ? (branchSel.options[branchSel.selectedIndex]?.text || 'Main') : 'Main';
     setActiveBranch(branchId, branchName);
+    rememberLogin(username, password, branchId);
 
     currentUser = { username: data.username, role: data.role };
     sessionStorage.setItem('sb_session', JSON.stringify(currentUser));
@@ -2723,6 +2724,30 @@ async function doLogin(){
     errEl.style.display='block';
     if(btn){ btn.disabled=false; btn.textContent='Sign In'; }
   }
+}
+
+// ── SAVED PASSWORD (browser password manager) ──
+async function rememberLogin(u, p, branchId){
+  try{
+    localStorage.setItem('sb_login_branch', String(branchId));
+    if(window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id:u, password:p, name:u }));
+  }catch(e){}
+}
+function restoreLoginBranch(){
+  const sel = document.getElementById('loginBranch');
+  const id = localStorage.getItem('sb_login_branch');
+  if(sel && id && Array.from(sel.options).some(o => o.value === id)) sel.value = id;
+}
+async function autoLogin(){
+  if(!window.PasswordCredential) return;
+  try{
+    const c = await navigator.credentials.get({ password:true, mediation:'optional' });
+    const u = document.getElementById('loginUser'), p = document.getElementById('loginPass');
+    if(c && c.password && !currentUser && !u.value && !p.value){
+      u.value = c.id; p.value = c.password;
+      doLogin();
+    }
+  }catch(e){}
 }
 
 // ── PASSKEY (Fingerprint / Face login) ──
@@ -2904,6 +2929,8 @@ function doLogout(){
   sessionStorage.removeItem('sb_session');
   sessionStorage.removeItem('sb_token');
   sessionStorage.removeItem('sb_branch');
+  // Logout pachhi aapmele login na thay
+  try{ navigator.credentials.preventSilentAccess(); }catch(e){}
   document.getElementById('mainApp').style.display='none';
   document.getElementById('loginScreen').style.display='flex';
   document.getElementById('loginUser').value='';
@@ -2920,6 +2947,7 @@ function doLogout(){
         const branches = await brRes.json();
         if(Array.isArray(branches)&&branches.length)
           sel.innerHTML = branches.map(b=>`<option value="${b.id}">${b.name}</option>`).join('');
+        restoreLoginBranch();
       }
     }catch(e){ if(sel) sel.innerHTML='<option value="1">Main Branch</option>'; }
   }, 300);
@@ -7320,7 +7348,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Dashboard na chhella ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v3';
+const APP_VERSION = 'v4';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
@@ -8974,6 +9002,8 @@ function vbmGoStep(n, silent){
       const sel = document.getElementById('loginBranch');
       if(sel) sel.innerHTML = '<option value="1">Main Branch</option>';
     }
+    restoreLoginBranch();
+    autoLogin();
 
   } else {
     // Session chhe — token restore karo
