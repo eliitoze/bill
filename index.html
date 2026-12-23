@@ -3444,6 +3444,8 @@ function pinKey(k){
           S.custRevealUntil = S.ownerTokExp;   // Customers menu: hidden bills pan dekhase (chup-chap)
         } else if(S.pinTarget==='setpin'){
           savePIN();
+        } else if(String(S.pinTarget).indexOf('incl:')===0){
+          drIncludeBill(parseInt(String(S.pinTarget).slice(5)));
         } else if(String(S.pinTarget).indexOf('hide:')===0){
           toggleExcludeRegister(parseInt(String(S.pinTarget).slice(5)));
         }
@@ -7324,7 +7326,7 @@ function toast(msg,type=''){
 // service-worker.js na CACHE version sathe MATCH rakho (dar deploy e banne badlo).
 // Dashboard na chhella ma dekhay chhe - koi pan device par navo deploy pahoncho chhe
 // ke nahi, aa number joi ne tarat khatri thai jay.
-const APP_VERSION = 'v5';
+const APP_VERSION = 'v6';
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('appVersionFooter');
   if(el){
@@ -10487,7 +10489,7 @@ async function toggleExcludeRegister(invId){
   if(!ownerOk()){ askPIN('hide:'+invId); return; }
   const hide = !inv.exclude_from_register;
   try{
-    await api(`invoices/${invId}/hide`,'POST',{hide});
+    await api(`invoices/${invId}/hide`,'POST',{hide},{'X-Owner-Token':S.ownerTok});
     inv.exclude_from_register = hide;
     if(hide){
       S.invoices = S.invoices.filter(x=>x.id!==invId);
@@ -10623,8 +10625,9 @@ async function drFullReport(){
   }
 }
 async function drIncludeBill(invId){
+  if(!ownerOk()){ askPIN('incl:'+invId); return; }
   try{
-    await api(`invoices/${invId}/hide`,'POST',{hide:false});
+    await api(`invoices/${invId}/hide`,'POST',{hide:false},{'X-Owner-Token':S.ownerTok});
     refreshDashInvoices().catch(()=>{});
     loadDailyRegister();
     drFullReport();
