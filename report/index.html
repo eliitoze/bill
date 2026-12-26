@@ -1,0 +1,96 @@
+<!doctype html><html lang="gu"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141f">
+<title>Eliitoze Report</title><link rel="manifest" href="manifest.json">
+<style>
+:root{color-scheme:light dark;--bg:#f4f6fa;--c:#fff;--t:#10141f;--m:#5d6678;--l:#d9deea;--a:#8a6410}
+@media(prefers-color-scheme:dark){:root{--bg:#10141f;--c:#1a2030;--t:#eef1f8;--m:#98a2b8;--l:#2b344a;--a:#e3b341}}
+*{box-sizing:border-box}body{margin:0;padding:12px;background:var(--bg);color:var(--t);font:15px system-ui,sans-serif}
+input,button,textarea{font:inherit;color:inherit;background:var(--c);border:1px solid var(--l);border-radius:8px;padding:10px;width:100%}
+button{font-weight:700;cursor:pointer}.g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.box{background:var(--c);border-radius:10px;padding:10px;margin:8px 0}.big{font-size:26px;font-weight:800;color:var(--a)}
+.r{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--l)}small{color:var(--m)}
+label{font-size:12px;color:var(--m)}[hidden]{display:none!important}textarea{height:300px}#err{color:#e5484d}
+</style></head><body>
+<p id="err" role="alert"></p>
+<div id="login"><h2>Eliitoze Report</h2><div class="g" style="grid-template-columns:1fr">
+<input id="u" placeholder="Username" autocomplete="username"><input id="p" type="password" placeholder="Password">
+<input id="pin" type="password" inputmode="numeric" placeholder="Owner PIN"><button id="go">Login</button></div></div>
+<main id="app" hidden>
+<div class="g"><label>From<input type="date" id="from" min="2026-11-01"></label><label>To<input type="date" id="to" min="2026-11-01"></label></div>
+<div id="sum"></div>
+<section id="reg" class="box" hidden><b>Daily Register</b> <small id="note"></small>
+<div class="g"><label>Opening cash<input id="opc" type="number"></label><label>Opening bank<input id="opb" type="number"></label>
+<label>Eliitoze bank sale<input id="bk1" type="number"></label><label>Northstar bank sale<input id="bk2" type="number"></label></div>
+<label><input type="checkbox" id="all" style="width:auto"> WA message માં excluded bills પણ ગણો</label>
+<div class="g"><button id="save">Save</button><button id="make">Message બનાવો</button></div>
+<div id="msgbox" hidden><textarea id="msg"></textarea><button id="wa">WhatsApp પર મોકલો</button></div></section>
+<details class="box"><summary>Bills</summary><div id="bills"></div></details></main>
+<script>
+const W='https://shopbill-api.bhkmanish.workers.dev/',$=id=>document.getElementById(id),num=v=>parseFloat(v)||0;
+const fmt=n=>'₹'+Math.round(n).toLocaleString('en-IN'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let tok=sessionStorage.getItem('rp_t'),own=sessionStorage.getItem('rp_o'),exp=+sessionStorage.getItem('rp_e'),D=null,seq=0;
+async function api(path,body,pub){
+ const h={'Content-Type':'application/json'};if(!pub){h.Authorization='Bearer '+tok;if(own)h['X-Owner-Token']=own}
+ const r=await fetch(W+path,{method:body?'POST':'GET',headers:h,body:body&&JSON.stringify(body)});
+ const j=await r.json().catch(()=>null);
+ if(r.status===401&&!pub){show(false)}
+ if(!r.ok)throw Error(j?.error||'Error '+r.status);return j}
+const list=(r,k)=>Array.isArray(r)?r:r?.[k]||[];
+function show(on){$('login').hidden=on;$('app').hidden=!on}
+$('go').onclick=async()=>{$('err').textContent='';try{
+ tok=(await api('login',{username:$('u').value.trim(),password:$('p').value.trim()},true)).token;own=null;
+ const o=await api('owner/unlock',{pin:$('pin').value});if(!o?.ok)throw Error('PIN ખોટો છે');
+ own=o.token;exp=Date.now()+((+o.ttl||3600)-30)*1000;
+ sessionStorage.setItem('rp_t',tok);sessionStorage.setItem('rp_o',own);sessionStorage.setItem('rp_e',exp);
+ $('p').value=$('pin').value='';show(true);load()}catch(e){$('err').textContent=e.message}};
+const key=i=>{const p=String(i.bill_date||'').split('/');return p.length===3?p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0'):''};
+const exch=i=>(i.payments?.length?i.payments:[{mode:i.payment_mode,amount:i.total}]).filter(p=>p.mode==='exchange').reduce((s,p)=>s+num(p.amount),0);
+const sum=(a,f)=>a.reduce((s,x)=>s+num(x[f]),0);
+async function load(){
+ if(Date.now()>exp){show(false);$('err').textContent='ફરી login કરો';return}
+ const f=$('from').value,t=$('to').value,my=++seq;D=null;$('reg').hidden=true;$('msgbox').hidden=true;$('bills').innerHTML='';
+ $('err').textContent='';$('sum').textContent='Loading…';
+ try{
+  if(!f||!t||f>t)throw Error('Date બરાબર પસંદ કરો');
+  const one=f===t;
+  const [a,b,ret,saved,ex]=await Promise.all([
+   ...[1,4].map(id=>api(`invoices?branch_id=eq.${id}&order=created_at.desc&limit=2000`)),
+   api('sales_returns?order=id.desc&limit=3000'),one?api('daily?date='+f):null,one?api('daily/expenses?date='+f):[]]);
+  if(my!==seq)return;
+  const B=[a,b].map((r,n)=>{const all=list(r,'invoices');
+   if(all.length>=2000&&key(all[all.length-1])>f)throw Error('Range બહુ મોટી છે');
+   const inv=all.filter(i=>key(i)>=f&&key(i)<=t);
+   const rt=list(ret,'sales_returns').filter(x=>{const k=String(x.return_date_parsed||'').slice(0,10);return+x.branch_id===[1,4][n]&&k>=f&&k<=t});
+   const calc=v=>({sale:sum(v,'total')-sum(rt,'total'),profit:sum(v,'profit')-sum(rt,'profit'),ex:v.reduce((s,i)=>s+exch(i),0),n:v.length});
+   return{inv,all:calc(inv),reg:calc(inv.filter(i=>!i.exclude_from_register)),ret:sum(rt,'total')}});
+  D={date:f,B,saved:saved?.date?saved:null,ex:list(ex,'expenses')};
+  const [e,n]=B.map(x=>x.all);
+  $('sum').innerHTML=`<div class="box"><small>Total sale</small><div class="big">${fmt(e.sale+n.sale)}</div>Profit ${fmt(e.profit+n.profit)}</div>`+
+   [['Eliitoze',e],['Northstar',n]].map(([m,x])=>`<div class="r"><span>${m} <small>${x.n} bills</small></span><span>${fmt(x.sale)} <small>profit ${fmt(x.profit)}</small></span></div>`).join('');
+  const rows=B.flatMap((x,n)=>x.inv.map(i=>({i,m:n?'Northstar':'Eliitoze'}))).sort((p,q)=>key(q.i).localeCompare(key(p.i))||q.i.id-p.i.id);
+  $('bills').innerHTML=rows.map(({i,m})=>`<div class="r"><span>${esc(i.serial_no??i.bill_number)} <small>(Print ${esc(i.print_no??i.bill_number)}) ${m}${i.exclude_from_register?' 🚫':''}<br>${esc(i.customer_name)}</small></span><span>${fmt(num(i.total))}<br><small>${fmt(num(i.profit))}</small></span></div>`).join('')||'<p>કોઈ bill નથી</p>';
+  if(one){const s=D.saved||{};$('opc').value=s.op_cash??'';$('opb').value=s.op_bank??'';$('bk1').value=s.bank_sale_main??'';$('bk2').value=s.bank_sale_branch2??'';
+   $('note').textContent=D.saved?'Saved data':'હજુ save નથી. Opening જાતે ભરો';$('reg').hidden=false}
+ }catch(e){if(my===seq){$('sum').textContent='';$('err').textContent=e.message}}}
+const opening=()=>$('opc').value!==''&&$('opb').value!=='';
+$('save').onclick=async()=>{if(!D)return;if(!opening())return alert('Opening cash અને bank ભરો');
+ try{await api('daily',{date:D.date,op_cash:num($('opc').value),op_bank:num($('opb').value),bank_sale_main:num($('bk1').value),bank_sale_branch2:num($('bk2').value),
+  correct_profit_b1:D.saved?.correct_profit_b1??null,correct_profit_b2:D.saved?.correct_profit_b2??null});$('note').textContent='Save થયું ✅'}catch(e){$('err').textContent=e.message}};
+$('make').onclick=()=>{if(!D)return;if(!opening())return alert('Opening cash અને bank ભરો');
+ const full=$('all').checked,[e,n]=D.B.map(x=>full?x.all:x.reg),b1=num($('bk1').value),b2=num($('bk2').value),oc=num($('opc').value),ob=num($('opb').value);
+ const p1=full?e.profit:num(D.saved?.correct_profit_b1??e.profit),p2=full?n.profit:num(D.saved?.correct_profit_b2??n.profit);
+ const rows=s=>D.ex.filter(x=>(x.type==='stock')===s),amt=x=>num(x.expense_cash)+num(x.expense_bank);
+ const line=a=>{const l=a.filter(x=>amt(x)>0).map(x=>Math.round(amt(x))+' '+(x.note||'').trim()).join(', ');return fmt(a.reduce((s,x)=>s+amt(x),0))+(l?' ('+l+')':'')};
+ const total=e.sale+n.sale,xc=e.ex+n.ex,rt=D.B[0].ret+D.B[1].ret,[y,m,d]=D.date.split('-');
+ $('msg').value=[`${d}-${m}-${y.slice(2)}`,`Op.Cash: ${fmt(oc)}`,`Op.Bank: ${fmt(ob)}`,`Cash Sale Eliitoze: ${fmt(e.sale-b1-e.ex)}`,`Cash Sale Northstar: ${fmt(n.sale-b2-n.ex)}`,`Bank Sale: ${fmt(b1+b2)}`,
+  xc?`Jewellery Exchange: ${fmt(xc)}`:'',`Total Sale: ${fmt(total)}`,rt?`Sales Return: ${fmt(rt)}`:'',`Stock Purchase: ${line(rows(true))}`,`Expenses: ${line(rows(false))}`,
+  `Eliitoze Profit: ${fmt(p1)}`,`Northstar Profit: ${fmt(p2)}`,`Total Profit: ${fmt(p1+p2)}`,
+  `Cl.Cash: ${fmt(oc+total-b1-b2-xc-D.ex.reduce((s,x)=>s+num(x.expense_cash),0))}`,`Cl.Bank: ${fmt(ob+b1+b2-D.ex.reduce((s,x)=>s+num(x.expense_bank),0))}`].filter(Boolean).join('\n');
+ $('msgbox').hidden=false};
+$('wa').onclick=()=>location.href='whatsapp://send?text='+encodeURIComponent($('msg').value);
+['opc','opb','bk1','bk2','all'].forEach(i=>$(i).oninput=()=>$('msgbox').hidden=true);
+const td=new Date(),iso=td.getFullYear()+'-'+String(td.getMonth()+1).padStart(2,'0')+'-'+String(td.getDate()).padStart(2,'0');
+$('from').value=$('to').value=iso;$('from').onchange=$('to').onchange=load;
+if(tok&&own&&Date.now()<exp){show(true);load()}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
